@@ -1,0 +1,6 @@
+# name,     type, subtype, offset,   size
+# The stock single-app table gives the app 1 MB; the face detector models
+# alone are ~190 KB of flash rodata on top of the ~800 KB UI image.
+nvs,        data, nvs,     0x9000,   0x6000,
+phy_init,   data, phy,     0xf000,   0x1000,
+factory,    app,  factory, 0x10000,  0x800000,

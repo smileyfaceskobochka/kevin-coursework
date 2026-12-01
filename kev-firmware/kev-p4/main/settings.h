@@ -1,0 +1,62 @@
+/* Persistent user settings (see settings.c).
+ *
+ * One versioned struct covers every tweakable control, so adding a setting
+ * later is a field + its default. The UI owns the live values through
+ * settings_mut() and marks them dirty; a slow timer flushes them (one NVS
+ * write per burst, not per slider pixel).
+ *
+ * The platforms provide the storage backend through two weak hooks:
+ *   board    settings_nvs.c  -> NVS blob
+ *   emulator settings_file.c -> file under $XDG_CONFIG_HOME/kev-p4
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Bump if the meaning/layout changes in an incompatible way; a mismatch
+ * makes the store fall back to the defaults. */
+#define SETTINGS_VERSION 1
+
+typedef struct {
+    uint8_t auto_exposure;
+    uint8_t mirror;
+    uint8_t flip;
+    uint8_t test_pattern;
+    uint8_t motion_enabled;
+
+    int16_t exposure;      /* UI_CAMERA_EXPOSURE_*     */
+    int16_t brightness;    /* UI_CAMERA_BRIGHTNESS_*   */
+    int16_t contrast;      /* UI_CAMERA_CONTRAST_*     */
+    int16_t saturation;    /* UI_CAMERA_SATURATION_*   */
+    int16_t zoom;          /* UI_CAMERA_ZOOM_*         */
+    int16_t motion_sensitivity;
+
+    int16_t reserved[8];   /* future fields without a version bump */
+} settings_t;
+
+/* Load the saved values (or defaults) once. Safe to call repeatedly. */
+void settings_init(void);
+
+const settings_t *settings_get(void);
+
+/* Mutable copy for a UI handler: change fields, then settings_touch(). */
+settings_t *settings_mut(void);
+
+/* Mark the live values as changed; the flush timer writes them soon. */
+void settings_touch(void);
+
+/* Write now if dirty (the UI timer calls this once a second). */
+void settings_flush(void);
+
+/* Restore every field to its factory default (persisted on the next
+ * flush). */
+void settings_reset(void);
+
+#ifdef __cplusplus
+}
+#endif

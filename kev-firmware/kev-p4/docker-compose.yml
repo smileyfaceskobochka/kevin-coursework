@@ -1,0 +1,38 @@
+# ESP-IDF v6.1 helpers for kev-p4.
+#
+#   docker compose run --rm build     # compile
+#   docker compose run --rm flash     # build + flash over /dev/ttyACM0
+#   docker compose run --rm monitor   # idf.py monitor (interactive)
+#
+# If the flash port is busy, kill the holder on the HOST first:
+#   fuser -k /dev/ttyACM0; sleep 2
+#
+# These are one-shot services (no daemon containers); "run --rm" removes
+# them after each run. "docker compose up" is intentionally unused.
+
+x-idf-base: &idf-base
+  image: espressif/idf:v6.1
+  working_dir: /project
+  volumes:
+    - .:/project
+
+services:
+  build:
+    <<: *idf-base
+    command: idf.py build
+
+  flash:
+    <<: *idf-base
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+    command: idf.py -p /dev/ttyACM0 build flash
+
+  monitor:
+    <<: *idf-base
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+    stdin_open: true
+    tty: true
+    environment:
+      - TERM=${TERM:-xterm}
+    command: idf.py -p /dev/ttyACM0 monitor

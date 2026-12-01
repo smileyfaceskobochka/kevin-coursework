@@ -1,0 +1,8 @@
+dependencies:
+  idf: ">=5.5,<7"
+  espressif/esp_lcd_touch_ft5x06: "*"
+  espressif/esp_lcd_touch_gt911: "*"
+  espressif/esp_cam_sensor: "^2.1.0"
+  espressif/esp-dl: "~3.3.14"
+  espressif/human_face_detect: "^0.5.2"
+  lvgl/lvgl: "^9.3.0"

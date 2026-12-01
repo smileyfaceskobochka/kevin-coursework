@@ -1,0 +1,58 @@
+# kev-p4 defaults — Waveshare ESP32-P4-WIFI6-DEV-KIT
+CONFIG_IDF_TARGET="esp32p4"
+
+# In-package 32 MB PSRAM (hex mode). The MIPI-DSI DPI driver allocates its
+# frame buffers from PSRAM, so this must stay enabled.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+# skip the ~900 ms PSRAM self-test at boot (Kconfig: "disable for slightly
+# faster startup"); PSRAM is soldered on the kit, no test needed each boot
+# CONFIG_SPIRAM_MEMTEST is not set
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+
+CONFIG_FREERTOS_HZ=1000
+
+# LVGL 9: PPA draw unit (fills/blits/images on the 2D DMA engine), bigger
+# internal pool for LVGL objects, FreeRTOS-safe OS layer
+# DRAW_BUF_ALIGN must equal the PSRAM cache line (PPA requirement); stride
+# align must divide the fb stride 800*3=2400 (64 does not, 32 does) or LVGL
+# rejects the DPI frame buffers as too small
+CONFIG_LV_USE_PPA=y
+CONFIG_LV_USE_PPA_IMG=y
+CONFIG_LV_USE_SNAPSHOT=y
+CONFIG_LV_MEM_SIZE=196608
+CONFIG_LV_DEF_REFR_PERIOD=10
+CONFIG_LV_DRAW_BUF_ALIGN=64
+CONFIG_LV_DRAW_BUF_STRIDE_ALIGN=32
+
+# 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+
+# Custom partition table: the stock single-app layout gives the app only
+# 1 MB, which no longer fits the UI image plus the face-detection models.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# LP core (40 MHz RISC-V): sole owner of the panel I2C bus (touch polling
+# + ATtiny88 power/PWM). HP talks to it via a mailbox in LP RAM (lp_touch.h)
+CONFIG_ULP_COPROC_ENABLED=y
+CONFIG_ULP_COPROC_TYPE_LP_CORE=y
+CONFIG_ULP_COPROC_RESERVE_MEM=8192
+
+# LVGL: C-library allocator so large allocations (texture cache,
+# snapshots) can live in PSRAM instead of the fixed 192 KB internal pool
+CONFIG_LV_USE_CLIB_MALLOC=y
+
+# OV5647 on the MIPI-CSI FPC (Waveshare module, own 24 MHz oscillator):
+# 2 lanes, 800x640 RAW8 @50 fps -> ISP -> RGB888. Only this mode is built.
+CONFIG_CAMERA_OV5647=y
+CONFIG_CAMERA_OV5647_MIPI_RAW8_800X640_50FPS=y
+CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW8_800X640_50FPS=y
+
+# esp-dl builds its model graph with STL containers; exceptions let a load
+# failure be reported (and tracked as "detector unavailable") instead of
+# aborting the whole UI. face_dl.cpp catches bad_alloc.
+CONFIG_COMPILER_CXX_EXCEPTIONS=y
