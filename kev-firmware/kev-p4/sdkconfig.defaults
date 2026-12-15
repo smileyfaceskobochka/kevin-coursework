@@ -79,6 +79,16 @@ CONFIG_COMPILER_CXX_EXCEPTIONS=y
 # C6 is never detected, verify these against the board schematic under
 # menuconfig -> Component config -> ESP-Hosted -> Host transport -> SDIO.
 CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
+# Keep the ESP-Hosted transport queue buffers and task stacks in PSRAM: on
+# P4 the GDMA engine can reach PSRAM through cache, and internal SRAM is
+# needed for the H.264 encoder's contiguous DMA reference frame.
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
+CONFIG_ESP_HOSTED_DFLT_TASK_FROM_SPIRAM=y
+
+# mDNS has no DMA requirement; keep its task and allocations off internal RAM
+# for the same reason.
+CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
 
 # ---------------------------------------------------------------------------
 # P4 network + RTSP (menu "P4 network + RTSP", main/Kconfig.projbuild)
