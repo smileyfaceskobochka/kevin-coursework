@@ -1,4 +1,7 @@
-/* Standard tab screens (see menus.h). */
+/* Standard tab screens (see menus.h).
+ *
+ * Settings is not in here any more: it carries the camera register lab
+ * and lives in its own file (settings.c), like Camera does. */
 
 #include "menus.h"
 
@@ -16,10 +19,9 @@ static const struct {
     uint32_t icon;
     int tab;
 } MENUS[] = {
-    { "Apps",     UI_ICON_APPS,     0 },
-    { "Sound",    UI_ICON_SOUND,    2 },
-    { "Settings", UI_ICON_SETTINGS, 3 },
-    { "System",   UI_ICON_SYSTEM,   4 },
+    { "Apps",   UI_ICON_APPS,   0 },
+    { "Sound",  UI_ICON_SOUND,  2 },
+    { "System", UI_ICON_SYSTEM, 4 },
 };
 #define MENU_N (sizeof(MENUS) / sizeof(MENUS[0]))
 
@@ -74,7 +76,6 @@ static void menu_load(int idx)
     lv_screen_load(s_scr[idx]);
 }
 
-void ui_apps_load(void)     { menu_load(0); }
-void ui_sound_load(void)    { menu_load(1); }
-void ui_settings_load(void) { menu_load(2); }
-void ui_system_load(void)   { menu_load(3); }
+void ui_apps_load(void)   { menu_load(0); }
+void ui_sound_load(void)  { menu_load(1); }
+void ui_system_load(void) { menu_load(2); }

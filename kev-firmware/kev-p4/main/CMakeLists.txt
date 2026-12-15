@@ -9,6 +9,7 @@ idf_component_register(SRCS "head.c" "face_track.c" "face_ppa.c" "face_task.c" "
                             "ui/face_ui.c"
                             "ui/screens/tabs.c" "ui/screens/menus.c"
                             "ui/screens/camera.c"
+                            "ui/screens/settings.c"
                     INCLUDE_DIRS "." "ui" "ui/screens")
 
 # LP-core peripheral controller: sole owner of the panel I2C bus (touch,
