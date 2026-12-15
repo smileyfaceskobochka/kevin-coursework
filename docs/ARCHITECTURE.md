@@ -119,9 +119,66 @@ ordinary ESP-IDF station API. `net.c` runs its task on core 1:
 Reserved but not implemented in this rework:
 
 - Presence sensing, the P4 power/wake state machine, and battery monitoring
-  on S3 core 0.
+  on S3 core 0. See [Presence sensing notes](#presence-sensing-notes) for the
+  options and constraints identified so far.
 - Wake handshake wiring/control (`IRQ` from S3 to P4 GPIO4, open-drain P4
   EN).
 - S3 OTA over the UART1 link (UART0 FTDI header remains the recovery path).
 - Wheel encoder pins and closed-loop wheel control.
 - Real-time head calibration constants and final stall policy tuning.
+
+### Presence sensing notes
+
+Presence is assigned to S3 core 0 because it must keep working while the P4
+and its camera are powered down. The intended coverage is someone near Kevin
+(roughly a 5 m radius), reported as a debounced `present` / `motion` state
+with calibration support.
+
+Radio-only approaches considered:
+
+- **BLE phone or beacon proximity** — passively scan advertisements and use
+  RSSI with hysteresis and a hold timeout. Works without S3 joining a network
+  and costs less idle power than continuous Wi-Fi RX, but only detects
+  someone carrying a suitable device. RSSI is noisy, so 5 m is a calibrated
+  near/far boundary rather than precise ranging.
+- **Wi-Fi CSI motion sensing** — monitor channel-state variation on a link to
+  a 2.4 GHz access point. This is the only radio-only option that can react
+  to a person with no phone, but a single AP↔S3 link provides room-scale
+  motion detection, not a hard 5 m radius or stationary-person detection.
+  Movement beyond 5 m or behind a wall can still trigger it, and a still
+  person disappears from the signal.
+
+Reference projects reviewed:
+
+- `wifi-radar` — desktop tool that scans RSSI fluctuations across several
+  nearby access points and flags movement in the room. Treated as a concept
+  reference only; it detects movement anywhere in the room, not proximity to
+  Kevin.
+- `WaveSight` — ESP-IDF project built on Espressif's `espressif/esp-radar`
+  (ESP-CSI) component, with prebuilt libraries for ESP32-S3 among others. Its
+  detection core is small and reasonable: `radar_start()` configures CSI on
+  the AP BSSID and `radar_cb()` receives `waveform_jitter`, keeps a
+  moving-window of samples, flags movement when enough samples exceed
+  `move_threshold`, holds presence for `someone_timeout`, and learns empty-room
+  thresholds during a ~60 s calibration. The rest of the project is a
+  single ~3,200-line `app_main.c` carrying an embedded HTML/JS dashboard,
+  cookie auth, SoftAP and LED effects; it also has logic bugs, for example
+  `someone_status` is overwritten on every callback by the move-timeout
+  check. Only the structure (`waveform_jitter` → filtered moving-window
+  threshold → calibration baseline → debounced state) and the `esp-radar`
+  component are worth reusing.
+
+Constraints and proposed first pass:
+
+- S3 needs its own STA connection and credentials for the 2.4 GHz network,
+  provisioned separately from the P4/C6 network settings, because S3 must
+  sense while P4 is asleep.
+- Continuous Wi-Fi RX has a higher idle power cost than BLE scanning. Antenna
+  placement inside Kevin and RF coexistence with the P4's 2.4 GHz radio need
+  bench testing.
+- First pass: a `presence` module on S3 core 0 wrapping `esp-radar`, exposing
+  debounced present/motion state and calibration commands through the
+  existing UART1 link protocol, with thresholds stored in NVS. Document
+  "~5 m" as calibration and placement guidance, not a guaranteed radius.
+- Actual P4 wake/power control still waits for the reserved IRQ/P4 EN wiring
+  and power state machine.

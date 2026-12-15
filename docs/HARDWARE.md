@@ -91,6 +91,14 @@ The S3's native USB is USB Serial/JTAG, used as the default console
   3.3 V GPIO).
 - **Brownout:** a reset reported as `BROWNOUT` at S3 startup means the motor
   supply sagged under load. Fix the supply, not the firmware thresholds.
+- **Presence radio (future):** presence sensing on S3 core 0 must work while
+  P4 is asleep. If Wi-Fi CSI is used, the S3 joins the 2.4 GHz access point as
+  its own station with separately provisioned credentials, independent of the
+  P4/C6 network settings. Budget for continuous Wi-Fi RX current and bench
+  test S3 antenna placement and coexistence with the P4's 2.4 GHz radio. CSI
+  on one AP↔S3 link is room-scale motion detection, not a hard 5 m radius or
+  stationary-person detection. P4 wake wiring remains reserved and is not
+  driven by current firmware (S3 GPIO16 → P4 GPIO4 `IRQ`, open-drain P4 EN).
 
 ## Network identity
 
