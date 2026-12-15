@@ -19,6 +19,7 @@
     [ESP-IDF Programming Guide. — URL: #link("https://docs.espressif.com/projects/esp-idf/") (дата обращения: 01.12.2026).],
     [LVGL Documentation. — URL: #link("https://docs.lvgl.io/") (дата обращения: 01.12.2026).],
     [esp-dl: Deep Learning API. — URL: #link("https://github.com/espressif/esp-dl") (дата обращения: 01.12.2026).],
+    [ESP-IDF mDNS Service Component. — URL: #link("https://components.espressif.com/components/espressif/mdns") (дата обращения: 15.12.2026).],
     [ESP32-P4-WIFI6-DEV-KIT Wiki. — URL: #link("https://www.waveshare.com/wiki/ESP32-P4-WIFI6-DEV-KIT") (дата обращения: 01.12.2026).],
   )
 }

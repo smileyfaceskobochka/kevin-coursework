@@ -19,14 +19,33 @@
     ТЗ — техническое задание; \
     ЧМИ — человеко-машинный интерфейс; \
     ЭВМ — электронные вычислительные машины; \
+    API (Application Programming Interface) — программный интерфейс приложения; \
+    COBS (Consistent Overhead Byte Stuffing) — байтовое кодирование с постоянными накладными расходами; \
+    CRC (Cyclic Redundancy Check) — циклический избыточный код; \
     CSI (Camera Serial Interface) — последовательный интерфейс камеры; \
+    DHCP (Dynamic Host Configuration Protocol) — протокол динамической настройки хоста; \
     DSI (Display Serial Interface) — последовательный интерфейс дисплея; \
     GPIO (General-Purpose Input/Output) — порты ввода-вывода общего назначения; \
+    H.264 — стандарт сжатия видеопотока; \
     I2C (Inter-Integrated Circuit) — последовательная шина обмена данными; \
+    LEDC — периферийный контроллер широтно-импульсной модуляции ESP32; \
+    LP (Low-Power) — маломощное ядро ESP32-P4; \
     LVGL (Light and Versatile Graphics Library) — библиотека графического интерфейса; \
+    mDNS (multicast DNS) — многоадресная служба доменных имён; \
+    MJPEG — последовательность JPEG-кадров; \
+    NVS (Non-Volatile Storage) — энергонезависимое хранилище ESP-IDF; \
+    Opus — кодек сжатия звука с малой задержкой; \
+    PCNT — аппаратный счётчик импульсов ESP32; \
+    PPA (Pixel Processing Accelerator) — ускоритель обработки пикселей ESP32-P4; \
+    PSRAM (Pseudo-Static RAM) — псевдостатическая оперативная память; \
     PWM (Pulse-Width Modulation) — широтно-импульсная модуляция; \
     RTOS (Real-Time Operating System) — операционная система реального времени; \
+    RTSP (Real Time Streaming Protocol) — протокол потоковой передачи в реальном времени; \
+    SCCB — двухпроводной интерфейс управления сенсором камеры; \
     SPI (Serial Peripheral Interface) — последовательный периферийный интерфейс; \
-    UART (Universal Asynchronous Receiver-Transmitter) — универсальный асинхронный приёмопередатчик.
+    UART (Universal Asynchronous Receiver-Transmitter) — универсальный асинхронный приёмопередатчик; \
+    USB (Universal Serial Bus) — универсальная последовательная шина; \
+    WebSocket — протокол двусторонней связи поверх TCP; \
+    Wi-Fi — беспроводная локальная сеть.
   ]
 }
