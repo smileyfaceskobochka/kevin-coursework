@@ -18,9 +18,9 @@
 extern "C" {
 #endif
 
-/* Bump if the meaning/layout changes in an incompatible way; a mismatch
- * makes the store fall back to the defaults. */
-#define SETTINGS_VERSION 3
+/* Bump if the meaning/layout changes. Known older versions are migrated
+ * on load; unknown/corrupt blobs fall back to the defaults. */
+#define SETTINGS_VERSION 4
 
 typedef struct {
     uint8_t auto_exposure;
@@ -44,7 +44,10 @@ typedef struct {
     char wifi_ssid[33];
     char wifi_password[65];
 
-    int16_t reserved[4];   /* future fields without a version bump */
+    int16_t mic_gain;          /* 0..100 percent */
+    int16_t mic_threshold_db;  /* -70..-20 dBFS */
+    uint8_t mic_threshold_mode; /* 0 = auto, 1 = manual */
+    uint8_t reserved[3];       /* future fields without a version bump */
 } settings_t;
 
 /* Load the saved values (or defaults) once. Safe to call repeatedly. */
