@@ -27,6 +27,8 @@
 #include "bench.h"
 #include "touch.h"
 #include "cam.h"
+#include "head.h"
+#include "s3_link.h"
 #include "settings.h"
 #include "screens/camera.h"
 #include "net.h"
@@ -46,6 +48,10 @@ void app_main(void)
     /* 1b. Persisted user settings (NVS): loaded before the camera and the
      *     UI start, so both run with the user's last tweaks from frame one. */
     settings_init();
+
+    /* Head target/telemetry cache shared by core 1 (face/motion) and the
+     * core-0 S3 link task; init before any camera/face task starts. */
+    head_init();
 
     /* 2. DSI bus + DPI panel: buffers exist, stream not running yet */
     esp_lcd_panel_handle_t panel = display_create();
@@ -75,6 +81,10 @@ void app_main(void)
         ESP_LOGW(TAG, "camera unavailable");
     }
 
+    /* Start the core-0 P4 <-> S3 UART link once camera/face exist; the link
+     * carries head/wheel targets and receives telemetry/heartbeats. */
+    s3_link_start();
+
     /* 9. Probe touch on the HP bus, then hand the bus to the LP core:
      * FT5x06 panel -> LP core owns touch I2C + ATtiny88 (mailbox); GT911
      * fallback -> everything stays on the HP bus (legacy path). */
@@ -95,6 +105,12 @@ void app_main(void)
 
     panel_power_on();
     panel_backlight_on();
+    /* Restore the saved screen brightness; the default 100% keeps the full
+     * boot fade-in target. */
+    const uint8_t brightness = settings_get()->display_brightness;
+    if (brightness < 100) {
+        panel_backlight_fade((uint8_t)((brightness * 255u + 50u) / 100u), 16);
+    }
 
     /* 11. Touch reader (LP-core mailbox consumer; gestures + LVGL indev) */
     touch_start();

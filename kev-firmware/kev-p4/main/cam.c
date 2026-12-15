@@ -616,8 +616,9 @@ esp_err_t cam_start(void)
     cam_heap_check("after motion ppa");
 
     /* Camera pipeline (capture -> motion -> face) lives on core 1; core 0
-     * stays for display/LVGL so frame work never fights the refresh. */
-    if (xTaskCreatePinnedToCore(cam_task, "cam", 4096, NULL, 3, NULL, 1) !=
+     * stays for display/LVGL so frame work never fights the refresh. Vision
+     * outranks streaming/network inside core 1. */
+    if (xTaskCreatePinnedToCore(cam_task, "cam", 4096, NULL, 5, NULL, 1) !=
         pdPASS) {
         ESP_LOGE(TAG, "camera task create failed");
         return ESP_ERR_NO_MEM;

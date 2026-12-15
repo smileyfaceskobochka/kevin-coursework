@@ -46,10 +46,10 @@ static void apply_state(uint8_t volume, uint8_t movement, uint8_t action,
     s_action = action;
     s_mode = mode;
 
-    /* TODO(s3-link): forward {volume, movement, action, mode, <extra>} to the
-     * S3 board once that link exists. For now this is a placeholder. */
-    /* The PC pushes state continuously; only log real transitions so the
-     * console stays readable. */
+    /* movement is forwarded to the S3 link's wheel arbiter on core 0 (see
+     * s3_link.c); volume/action/mode are stored here for the UI. The PC
+     * pushes state continuously, so only log real transitions to keep the
+     * console readable. */
     if (changed) {
         ESP_LOGI(TAG, "rx volume=%u movement=%u action=%u mode=%u",
                  volume, movement, action, mode);
@@ -134,13 +134,28 @@ void robot_link_start(void)
 
     esp_websocket_register_events(s_client, WEBSOCKET_EVENT_ANY, ws_event, NULL);
 
-    if (xTaskCreate(link_tx_task, "link_tx", 4096, NULL, 4, NULL) != pdPASS) {
+    if (xTaskCreatePinnedToCore(link_tx_task, "link_tx", 4096, NULL, 2, NULL, 1) !=
+        pdPASS) {
         ESP_LOGE(TAG, "failed to create tx task");
         return;
     }
 
     esp_websocket_client_start(s_client);
     ESP_LOGI(TAG, "slave started -> %s", CONFIG_P4_WS_URL);
+}
+
+robot_link_state_t robot_link_state(void)
+{
+    if (s_client == NULL) {
+        return ROBOT_LINK_OFF;
+    }
+    return esp_websocket_client_is_connected(s_client) ? ROBOT_LINK_ONLINE
+                                                        : ROBOT_LINK_CONNECTING;
+}
+
+const char *robot_link_url(void)
+{
+    return CONFIG_P4_WS_URL;
 }
 
 uint8_t robot_link_volume(void)

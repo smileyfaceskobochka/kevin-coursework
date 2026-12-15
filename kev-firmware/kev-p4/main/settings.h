@@ -20,7 +20,7 @@ extern "C" {
 
 /* Bump if the meaning/layout changes in an incompatible way; a mismatch
  * makes the store fall back to the defaults. */
-#define SETTINGS_VERSION 1
+#define SETTINGS_VERSION 3
 
 typedef struct {
     uint8_t auto_exposure;
@@ -35,8 +35,16 @@ typedef struct {
     int16_t saturation;    /* UI_CAMERA_SATURATION_*   */
     int16_t zoom;          /* UI_CAMERA_ZOOM_*         */
     int16_t motion_sensitivity;
+    int16_t sound_volume;  /* 0..100                   */
+    uint8_t sound_muted;
+    uint8_t display_brightness; /* 10..100 percent      */
 
-    int16_t reserved[8];   /* future fields without a version bump */
+    /* Empty SSID keeps the build-time network from menuconfig. An empty
+     * password means an open network. */
+    char wifi_ssid[33];
+    char wifi_password[65];
+
+    int16_t reserved[4];   /* future fields without a version bump */
 } settings_t;
 
 /* Load the saved values (or defaults) once. Safe to call repeatedly. */

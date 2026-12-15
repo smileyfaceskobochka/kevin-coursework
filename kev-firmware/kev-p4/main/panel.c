@@ -210,7 +210,7 @@ void panel_power_mcu_init(void)
 
     /* HP fade engine: only serves the legacy (no LP takeover) path, e.g.
      * a GT911 panel. Deleted again by panel_lp_start(). */
-    xTaskCreatePinnedToCore(backlight_task, "blfade", 2048, NULL, 3, &s_bl_task, 1);
+    xTaskCreatePinnedToCore(backlight_task, "blfade", 2048, NULL, 3, &s_bl_task, 0);
 }
 
 void panel_power_on(void)

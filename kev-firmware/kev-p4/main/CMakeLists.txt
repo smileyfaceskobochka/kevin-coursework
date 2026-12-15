@@ -1,6 +1,7 @@
 idf_component_register(SRCS "head.c" "face_track.c" "face_ppa.c" "face_task.c" "face_dl.cpp"
                             "settings.c" "settings_nvs.c"
                             "main.c" "panel.c" "display.c" "render.c" "lvgl_app.c" "bench.c" "touch.c" "comp.c" "cam.c" "motion.c" "motion_ppa.c" "lp_link.c"
+                            "s3_link.c"
                             "net.c" "robot_link.c" "rtsp_stream.c"
                             "ui/app.c" "ui/ui_theme.c" "ui/ui_icons.c"
                             "ui/fonts/ui_font_icons_24.c" "ui/fonts/ui_font_icons_filled_24.c"
@@ -10,6 +11,8 @@ idf_component_register(SRCS "head.c" "face_track.c" "face_ppa.c" "face_task.c" "
                             "ui/screens/tabs.c" "ui/screens/menus.c"
                             "ui/screens/camera.c"
                             "ui/screens/settings.c"
+                            "ui/screens/sound.c"
+                            "ui/screens/system.c"
                     INCLUDE_DIRS "." "ui" "ui/screens")
 
 # LP-core peripheral controller: sole owner of the panel I2C bus (touch,

@@ -1,7 +1,7 @@
-/* Standard tab screens (see menus.h).
+/* Apps tab placeholder (see menus.h).
  *
- * Settings is not in here any more: it carries the camera register lab
- * and lives in its own file (settings.c), like Camera does. */
+ * Sound, Settings and System live in their own screen modules; only the
+ * Apps catalog is still a build-once empty-state shell. */
 
 #include "menus.h"
 
@@ -14,33 +14,21 @@
 
 #include "display_config.h"
 
-static const struct {
-    const char *title;
-    uint32_t icon;
-    int tab;
-} MENUS[] = {
-    { "Apps",   UI_ICON_APPS,   0 },
-    { "Sound",  UI_ICON_SOUND,  2 },
-    { "System", UI_ICON_SYSTEM, 4 },
-};
-#define MENU_N (sizeof(MENUS) / sizeof(MENUS[0]))
+static lv_obj_t *s_scr;
 
-static lv_obj_t *s_scr[MENU_N];
-
-/* build-once screen shell: fixed full-screen, tab bar, empty-state block */
-static void menu_load(int idx)
+void ui_apps_load(void)
 {
-    if (s_scr[idx] == NULL) {
-        s_scr[idx] = lv_obj_create(NULL);
-        lv_obj_set_size(s_scr[idx], DISPLAY_H_RES, DISPLAY_V_RES);
-        lv_obj_clear_flag(s_scr[idx], LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_scrollbar_mode(s_scr[idx], LV_SCROLLBAR_MODE_OFF);
+    if (s_scr == NULL) {
+        s_scr = lv_obj_create(NULL);
+        lv_obj_set_size(s_scr, DISPLAY_H_RES, DISPLAY_V_RES);
+        lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollbar_mode(s_scr, LV_SCROLLBAR_MODE_OFF);
 
-        ui_tabs_build(s_scr[idx], MENUS[idx].tab);
+        ui_tabs_build(s_scr, 0);
 
         /* MD3 empty state: tonal badge, title, caption. Centred in the
          * content area below the tab bar. */
-        lv_obj_t *col = lv_obj_create(s_scr[idx]);
+        lv_obj_t *col = lv_obj_create(s_scr);
         lv_obj_remove_style_all(col);
         lv_obj_set_size(col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_clear_flag(col, LV_OBJ_FLAG_SCROLLABLE);
@@ -58,12 +46,12 @@ static void menu_load(int idx)
         lv_obj_set_style_bg_color(badge,
             lv_color_hex(UI_COL_SURFACE_CONTAINER), 0);
         lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_t *ic = ui_icon_create(badge, MENUS[idx].icon, UI_ICON_FONT,
+        lv_obj_t *ic = ui_icon_create(badge, UI_ICON_APPS, UI_ICON_FONT,
                                       UI_COL_ON_SURFACE_VARIANT);
         lv_obj_center(ic);
 
         lv_obj_t *lb = lv_label_create(col);
-        lv_label_set_text(lb, MENUS[idx].title);
+        lv_label_set_text(lb, "Apps");
         lv_obj_set_style_text_font(lb, UI_FONT_TITLE, 0);
         lv_obj_set_style_text_color(lb, lv_color_hex(UI_COL_ON_SURFACE), 0);
 
@@ -73,9 +61,5 @@ static void menu_load(int idx)
         lv_obj_set_style_text_color(cap,
             lv_color_hex(UI_COL_ON_SURFACE_VARIANT), 0);
     }
-    lv_screen_load(s_scr[idx]);
+    lv_screen_load(s_scr);
 }
-
-void ui_apps_load(void)   { menu_load(0); }
-void ui_sound_load(void)  { menu_load(1); }
-void ui_system_load(void) { menu_load(2); }

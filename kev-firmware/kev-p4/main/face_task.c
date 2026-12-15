@@ -117,7 +117,6 @@ static void face_task(void *arg)
 
     for (;;) {
         const uint32_t now = now_ms();
-        head_tick(now);
         face_track_tick(now);
 
         motion_status_t ms = motion_status();
@@ -171,14 +170,13 @@ esp_err_t face_task_start(int cam_w, int cam_h, int view_w, int view_h)
     }
 
     face_track_init(s_view_w, s_view_h);
-    head_init();
 
     /* The esp-dl model loader builds the whole tensor graph on the stack
      * (std containers + flatbuffer parsing); 10 KB was not enough. Put the
      * stack in PSRAM: internal SRAM is needed for the camera/ISP and H.264
      * hardware DMA buffers. Face work follows the camera pipeline on core
      * 1, not the UI core. */
-    if (xTaskCreatePinnedToCoreWithCaps(face_task, "face", 32768, NULL, 2,
+    if (xTaskCreatePinnedToCoreWithCaps(face_task, "face", 32768, NULL, 4,
                                         NULL, 1,
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) !=
         pdPASS) {

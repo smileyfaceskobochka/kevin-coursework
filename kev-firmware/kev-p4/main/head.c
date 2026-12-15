@@ -1,40 +1,93 @@
-/* Head pan/tilt controller (see head.h). */
+/* Head target generation + S3 telemetry cache (see head.h). */
 
 #include "head.h"
 
-#include <math.h>
 #include <stddef.h>
 
-static float s_pan, s_tilt;           /* actual angle */
-static float s_pan_cmd, s_tilt_cmd;   /* low-passed command */
-static float s_pan_tgt, s_tilt_tgt;   /* requested angle */
-static uint32_t s_tick_ms;
-static bool s_have_tick;
-static uint32_t s_move_ms;            /* last tick the head actually moved */
-static volatile bool s_busy;
+static volatile float s_target_pan, s_target_tilt;
+static volatile uint32_t s_target_seq;
 
-static bool s_fb_valid;
-static float s_fb_pan, s_fb_tilt;
+static volatile float s_meas_pan, s_meas_tilt;
+static volatile bool s_meas_busy, s_meas_fault;
+static volatile uint32_t s_meas_seq;
 
-static float approach(float from, float to, float step)
+static volatile bool s_link_ok;
+
+/* ---- seqlock-style snapshot helpers (single 32-bit aligned fields) ---- */
+
+static void target_publish(float pan, float tilt)
 {
-    if (to > from) {
-        return (to - from <= step) ? to : from + step;
-    }
-    return (from - to <= step) ? to : from - step;
+    s_target_seq++;
+    __sync_synchronize();
+    s_target_pan = pan;
+    s_target_tilt = tilt;
+    __sync_synchronize();
+    s_target_seq++;
 }
+
+static void target_snapshot(float *pan, float *tilt)
+{
+    for (;;) {
+        const uint32_t a = s_target_seq;
+        __sync_synchronize();
+        const float p = s_target_pan;
+        const float t = s_target_tilt;
+        __sync_synchronize();
+        if ((a & 1u) == 0 && s_target_seq == a) {
+            *pan = p;
+            *tilt = t;
+            return;
+        }
+    }
+}
+
+static void telemetry_publish(float pan, float tilt, bool busy, bool fault)
+{
+    s_meas_seq++;
+    __sync_synchronize();
+    s_meas_pan = pan;
+    s_meas_tilt = tilt;
+    s_meas_busy = busy;
+    s_meas_fault = fault;
+    __sync_synchronize();
+    s_meas_seq++;
+}
+
+static void telemetry_snapshot(float *pan, float *tilt, bool *busy,
+                               bool *fault)
+{
+    for (;;) {
+        const uint32_t a = s_meas_seq;
+        __sync_synchronize();
+        const float p = s_meas_pan;
+        const float t = s_meas_tilt;
+        const bool b = s_meas_busy;
+        const bool f = s_meas_fault;
+        __sync_synchronize();
+        if ((a & 1u) == 0 && s_meas_seq == a) {
+            *pan = p;
+            *tilt = t;
+            *busy = b;
+            *fault = f;
+            return;
+        }
+    }
+}
+
+/* ---- public API ------------------------------------------------------- */
 
 void head_init(void)
 {
-    s_pan = s_tilt = 0.0f;
-    s_pan_cmd = s_tilt_cmd = 0.0f;
-    s_pan_tgt = s_tilt_tgt = 0.0f;
-    s_tick_ms = 0;
-    s_have_tick = false;
-    s_move_ms = 0;
-    s_busy = false;
-    s_fb_valid = false;
-    s_fb_pan = s_fb_tilt = 0.0f;
+    s_target_seq = 0;
+    s_target_pan = 0.0f;
+    s_target_tilt = 0.0f;
+    s_meas_seq = 0;
+    s_meas_pan = 0.0f;
+    s_meas_tilt = 0.0f;
+    s_meas_busy = false;
+    s_meas_fault = false;
+    s_link_ok = false;
+    __sync_synchronize();
 }
 
 void head_look_at(float nx, float ny)
@@ -49,61 +102,47 @@ void head_look_at(float nx, float ny)
     } else if (ny > 1.0f) {
         ny = 1.0f;
     }
-    s_pan_tgt = (nx - 0.5f) * 2.0f * HEAD_PAN_LIMIT;
-    s_tilt_tgt = (ny - 0.5f) * 2.0f * HEAD_TILT_LIMIT;
+    target_publish((nx - 0.5f) * 2.0f * HEAD_PAN_LIMIT,
+                   (ny - 0.5f) * 2.0f * HEAD_TILT_LIMIT);
 }
 
 void head_release(void)
 {
-    s_pan_tgt = s_pan;
-    s_tilt_tgt = s_tilt;
+    float p = 0.0f, t = 0.0f;
+    if (s_link_ok) {
+        bool b, f;
+        telemetry_snapshot(&p, &t, &b, &f);
+    }
+    target_publish(p, t);
 }
 
-void head_tick(uint32_t now_ms)
+void head_target_get(float *pan_deg, float *tilt_deg)
 {
-    if (!s_have_tick) {
-        s_have_tick = true;
-        s_tick_ms = now_ms;
+    if (pan_deg == NULL || tilt_deg == NULL) {
         return;
     }
-    const uint32_t dt_ms = now_ms - s_tick_ms;
-    if (dt_ms == 0) {
-        return;
-    }
-    s_tick_ms = now_ms;
+    target_snapshot(pan_deg, tilt_deg);
+}
 
-    /* low-pass the command, but only once the target moved past the
-     * deadband - a face wobbling by a degree must not shake the head */
-    const float alpha = 1.0f - expf(-(float)dt_ms / HEAD_LPF_MS);
-    if (fabsf(s_pan_tgt - s_pan_cmd) > HEAD_DEADBAND) {
-        s_pan_cmd += (s_pan_tgt - s_pan_cmd) * alpha;
-    }
-    if (fabsf(s_tilt_tgt - s_tilt_cmd) > HEAD_DEADBAND) {
-        s_tilt_cmd += (s_tilt_tgt - s_tilt_cmd) * alpha;
-    }
+void head_telemetry(float pan_deg, float tilt_deg, bool busy, bool fault)
+{
+    telemetry_publish(pan_deg, tilt_deg, busy, fault);
+}
 
-    /* Actual angle: real feedback when present, otherwise integrate the
-     * command at the rate limit so busy/settle behave realistically. */
-    if (s_fb_valid) {
-        s_pan = s_fb_pan;
-        s_tilt = s_fb_tilt;
-    } else {
-        const float step = HEAD_MAX_RATE * (float)dt_ms / 1000.0f;
-        s_pan = approach(s_pan, s_pan_cmd, step);
-        s_tilt = approach(s_tilt, s_tilt_cmd, step);
-    }
-
-    const bool moving = fabsf(s_pan - s_pan_cmd) > 0.75f ||
-                        fabsf(s_tilt - s_tilt_cmd) > 0.75f;
-    if (moving) {
-        s_move_ms = now_ms;
-    }
-    s_busy = moving || (now_ms - s_move_ms) < HEAD_SETTLE_MS;
+void head_link_set(bool ok)
+{
+    s_link_ok = ok;
 }
 
 bool head_busy(void)
 {
-    return s_busy;
+    if (!s_link_ok) {
+        return false;
+    }
+    float p, t;
+    bool busy, fault;
+    telemetry_snapshot(&p, &t, &busy, &fault);
+    return busy;
 }
 
 void head_state(head_state_t *out)
@@ -111,16 +150,17 @@ void head_state(head_state_t *out)
     if (out == NULL) {
         return;
     }
-    out->pan = s_pan;
-    out->tilt = s_tilt;
-    out->target_pan = s_pan_tgt;
-    out->target_tilt = s_tilt_tgt;
-    out->busy = s_busy;
-}
-
-void head_feedback(float pan_deg, float tilt_deg)
-{
-    s_fb_pan = pan_deg;
-    s_fb_tilt = tilt_deg;
-    s_fb_valid = true;
+    const bool link = s_link_ok;
+    float mp, mt;
+    bool busy, fault;
+    telemetry_snapshot(&mp, &mt, &busy, &fault);
+    float tp, tt;
+    target_snapshot(&tp, &tt);
+    out->pan = mp;
+    out->tilt = mt;
+    out->target_pan = tp;
+    out->target_tilt = tt;
+    out->busy = link && busy;
+    out->fault = fault;
+    out->link_ok = link;
 }

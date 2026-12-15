@@ -36,6 +36,8 @@ set(UI_SRC
     ${PROJECT_ROOT}/main/ui/screens/menus.c
     ${PROJECT_ROOT}/main/ui/screens/camera.c
     ${PROJECT_ROOT}/main/ui/screens/settings.c
+    ${PROJECT_ROOT}/main/ui/screens/sound.c
+    ${PROJECT_ROOT}/main/ui/screens/system.c
     ${PROJECT_ROOT}/main/ui/face_ui.c
     ${PROJECT_ROOT}/main/motion.c
     ${PROJECT_ROOT}/main/face_track.c

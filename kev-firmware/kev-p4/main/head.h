@@ -1,18 +1,16 @@
-/* Head pan/tilt controller (see head.c).
+/* Head target generation + S3 telemetry cache (see head.c).
  *
- * Turns a normalised point of the camera view into a pan/tilt target and
- * drives the head towards it with the behaviour the face tracker needs:
- * a deadband (small face jitter does not move the head), a low-pass on the
- * command (no twitchy corrections), a rate limit (no slams) and a settle
- * window that the motion detector uses to ignore self-induced motion.
- *
- * There is no head hardware yet: the angles are simulated by integrating
- * the command at the rate limit. When the AS5600 arrives, head_feedback()
- * supplies the real angles and the simulation is bypassed - the rest of
- * the API (targets, busy, settle) stays the same.
+ * P4 computes WHERE the head should look (normalised camera point ->
+ * pan/tilt targets in degrees) and sends those targets to the S3 over the
+ * link. S3 computes HOW (deadband, LPF, rate limit, differential
+ * kinematics, encoder loops, settle/busy) and reports measured state back;
+ * this module caches that telemetry for the motion detector and UI.
  *
  * Convention: pan positive looks right, tilt positive looks down, both in
  * degrees. The camera image centre is (0.5, 0.5).
+ *
+ * The shared state is published with sequence counters (seqlock style) so
+ * core 1 (face task) and core 0 (S3 link task) never observe torn floats.
  */
 #pragma once
 
@@ -23,38 +21,38 @@
 extern "C" {
 #endif
 
-#define HEAD_PAN_LIMIT     35.0f /* degrees from centre */
-#define HEAD_TILT_LIMIT    20.0f
-#define HEAD_MAX_RATE      90.0f /* degrees per second */
-#define HEAD_DEADBAND      1.5f  /* degrees */
-#define HEAD_LPF_MS        120.0f
-#define HEAD_SETTLE_MS     300
+#define HEAD_PAN_LIMIT  35.0f /* degrees from centre */
+#define HEAD_TILT_LIMIT 20.0f
 
 typedef struct {
-    float pan, tilt;              /* actual (simulated or encoder) */
-    float target_pan, target_tilt;
-    bool busy;                    /* moving or still settling */
+    float pan, tilt;              /* measured angles from S3 telemetry */
+    float target_pan, target_tilt;/* last requested target */
+    bool busy;                    /* S3 reports moving or settling */
+    bool fault;                   /* S3 reported a head fault/stall */
+    bool link_ok;                 /* fresh S3 link/telemetry available */
 } head_state_t;
 
 void head_init(void);
 
-/* Look at a normalised point of the camera view (0..1, 0.5 = centre). */
+/* Set a target from a normalised point of the camera view (0..1, 0.5 = centre). */
 void head_look_at(float nx, float ny);
 
-/* Keep the current angle: the current target becomes the actual. */
+/* Hold the current measured angle: target becomes actual telemetry. */
 void head_release(void);
 
-/* Advance the control loop. Call every ~20 ms. */
-void head_tick(uint32_t now_ms);
+/* Current target snapshot for the S3 link task. */
+void head_target_get(float *pan_deg, float *tilt_deg);
 
-/* True while the head moves or within HEAD_SETTLE_MS after it stopped.
- * Motion detection is paused during this window. */
+/* Publish the latest state received from S3. */
+void head_telemetry(float pan_deg, float tilt_deg, bool busy, bool fault);
+
+/* Link online state; a stale link clears busy so the motion detector resumes. */
+void head_link_set(bool ok);
+
+/* True while S3 reports moving or within the settle window and the link is up. */
 bool head_busy(void);
 
 void head_state(head_state_t *out);
-
-/* AS5600 hook: real angles in degrees; call every tick when available. */
-void head_feedback(float pan_deg, float tilt_deg);
 
 #ifdef __cplusplus
 }

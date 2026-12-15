@@ -83,6 +83,9 @@ static void set_defaults(settings_t *s)
     s->saturation = UI_CAMERA_SATURATION_DEFAULT;
     s->zoom = UI_CAMERA_ZOOM_DEFAULT;
     s->motion_sensitivity = SETTINGS_NS;
+    s->sound_volume = 60;
+    s->sound_muted = 0;
+    s->display_brightness = 100;
 }
 
 /* Keep a hand-edited / future-version blob inside the UI ranges: the slider
@@ -108,6 +111,11 @@ static void sanitize(settings_t *s)
     s->zoom = (int16_t)clamp_int(s->zoom, UI_CAMERA_ZOOM_MIN,
                                  UI_CAMERA_ZOOM_MAX);
     s->motion_sensitivity = (int16_t)clamp_int(s->motion_sensitivity, 0, 100);
+    s->sound_volume = (int16_t)clamp_int(s->sound_volume, 0, 100);
+    s->sound_muted = s->sound_muted ? 1 : 0;
+    s->display_brightness = (uint8_t)clamp_int(s->display_brightness, 10, 100);
+    s->wifi_ssid[sizeof(s->wifi_ssid) - 1] = '\0';
+    s->wifi_password[sizeof(s->wifi_password) - 1] = '\0';
 }
 
 /* ---- public API ------------------------------------------------------- */

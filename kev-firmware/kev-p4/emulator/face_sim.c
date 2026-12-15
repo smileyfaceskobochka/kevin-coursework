@@ -33,6 +33,63 @@ static uint32_t s_last_report_ms;
 static unsigned s_phase;
 static bool s_was_busy;
 
+/* Synthetic S3 head telemetry: the emulator has no board link, so we run a
+ * tiny rate-limited follower toward the P4-generated target and publish it
+ * through the same head.h cache the firmware's S3 link task fills. */
+static bool s_head_started;
+static uint32_t s_head_last_ms;
+static uint32_t s_head_settle_until;
+static float s_head_pan;
+static float s_head_tilt;
+
+static void head_sim_tick(uint32_t now_ms)
+{
+    float tp, tt;
+    head_target_get(&tp, &tt);
+
+    uint32_t dt_ms = now_ms - s_head_last_ms;
+    if (dt_ms > 100) {
+        dt_ms = 100;
+    }
+    s_head_last_ms = now_ms;
+    const float max_step = 90.0f * (float)dt_ms / 1000.0f;
+
+    bool moved = false;
+    const float dp = tp - s_head_pan;
+    if (fabsf(dp) > 1.5f) {
+        if (dp > max_step) {
+            s_head_pan += max_step;
+        } else if (dp < -max_step) {
+            s_head_pan -= max_step;
+        } else {
+            s_head_pan += dp;
+        }
+        moved = true;
+    } else {
+        s_head_pan = tp;
+    }
+
+    const float dt = tt - s_head_tilt;
+    if (fabsf(dt) > 1.5f) {
+        if (dt > max_step) {
+            s_head_tilt += max_step;
+        } else if (dt < -max_step) {
+            s_head_tilt -= max_step;
+        } else {
+            s_head_tilt += dt;
+        }
+        moved = true;
+    } else {
+        s_head_tilt = tt;
+    }
+
+    if (moved) {
+        s_head_settle_until = now_ms + 300;
+    }
+    const bool busy = moved || (int32_t)(s_head_settle_until - now_ms) > 0;
+    head_telemetry(s_head_pan, s_head_tilt, busy, false);
+}
+
 static void face_at(uint32_t now_ms, int *cx, int *cy)
 {
     const double t = (double)now_ms;
@@ -116,6 +173,12 @@ static int detect(const face_request_t *req, int cx, int cy, face_det_t *out)
 
 void face_sim_tick(uint32_t now_ms)
 {
+    if (!s_head_started) {
+        s_head_started = true;
+        s_head_last_ms = now_ms;
+        head_link_set(true);
+    }
+
     int cx, cy;
     face_at(now_ms, &cx, &cy);
     const bool visible = (now_ms % CYCLE_MS) < VISIBLE_MS;
@@ -169,7 +232,7 @@ void face_sim_tick(uint32_t now_ms)
     } else {
         head_release();
     }
-    head_tick(now_ms);
+    head_sim_tick(now_ms);
 
     if (now_ms - s_last_report_ms >= 1000) {
         head_state_t hs;

@@ -804,9 +804,10 @@ void rtsp_stream_start(void)
     /* Take full-resolution frames from the camera task (additive hook). */
     cam_set_stream_cb(on_cam_frame);
 
-    if (xTaskCreate(rtsp_tx_task, "rtsp_tx", 6144, NULL, 4, NULL) != pdPASS ||
-        xTaskCreate(rtsp_server_task, "rtsp_srv", 6144, NULL, 5, NULL) !=
-            pdPASS) {
+    if (xTaskCreatePinnedToCore(rtsp_tx_task, "rtsp_tx", 6144, NULL, 3, NULL, 1) !=
+            pdPASS ||
+        xTaskCreatePinnedToCore(rtsp_server_task, "rtsp_srv", 6144, NULL, 3, NULL,
+                                1) != pdPASS) {
         ESP_LOGE(TAG, "failed to create RTSP tasks");
         return;
     }

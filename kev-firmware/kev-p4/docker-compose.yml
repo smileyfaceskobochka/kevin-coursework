@@ -15,6 +15,7 @@ x-idf-base: &idf-base
   working_dir: /project
   volumes:
     - .:/project
+    - ../components:/kev-components:ro
 
 services:
   build:

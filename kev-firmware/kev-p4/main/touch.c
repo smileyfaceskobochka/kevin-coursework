@@ -305,7 +305,7 @@ touch_kind_t touch_probe(void)
 void touch_start(void)
 {
     if (s_kind == TOUCH_FT5X06) {
-        xTaskCreatePinnedToCore(touch_task_lp, "touch", 3072, NULL, 4, NULL, 1);
+        xTaskCreatePinnedToCore(touch_task_lp, "touch", 3072, NULL, 4, NULL, 0);
     } else if (s_kind == TOUCH_GT911) {
         i2c_master_bus_handle_t bus = panel_i2c_bus();
 
@@ -335,7 +335,7 @@ void touch_start(void)
         };
         ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_gt911(tp_io, &tp_cfg, &s_tp));
 
-        xTaskCreatePinnedToCore(touch_task_legacy, "touch", 4096, NULL, 4, NULL, 1);
+        xTaskCreatePinnedToCore(touch_task_legacy, "touch", 4096, NULL, 4, NULL, 0);
     } else {
         ESP_LOGW(TAG, "no touch controller: LVGL pointer input disabled");
     }

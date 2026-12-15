@@ -34,6 +34,8 @@
 
 #include "screens/menus.h"
 #include "screens/camera.h"
+#include "screens/sound.h"
+#include "screens/system.h"
 
 /* screen registry, index-aligned with tabs.c's labels */
 typedef struct {

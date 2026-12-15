@@ -297,7 +297,7 @@ void lvgl_start(esp_lcd_panel_handle_t panel)
 
     ESP_LOGI(TAG, "display created (DIRECT, %d FBs, RGB888, vsync-true)", DISPLAY_NUM_FB);
 
-    xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 4, NULL, 1);
+    xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 4, NULL, 0);
 }
 
 /* ------------------------------------------------------------------ init --- */
