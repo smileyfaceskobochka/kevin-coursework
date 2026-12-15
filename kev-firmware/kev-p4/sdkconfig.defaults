@@ -36,6 +36,10 @@ CONFIG_LV_FONT_MONTSERRAT_12=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
+# The Material Symbols fonts in main/ui/fonts are generated with
+# lv_font_conv's compressed bitmap format (bitmap_format = 1); without this
+# option LVGL refuses to decode their glyphs and every icon disappears.
+CONFIG_LV_USE_FONT_COMPRESSED=y
 
 # 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
