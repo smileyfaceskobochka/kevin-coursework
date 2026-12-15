@@ -52,8 +52,10 @@
 #define LP_CMD_CAM_EXP_AUTO 6u  /* arg0 = 0 manual, 1 auto                    */
 #define LP_CMD_CAM_EXPOSURE 7u  /* arg0 = manual exposure level, 2..235      */
 #define LP_CMD_CAM_TESTPAT  8u  /* arg0 = 0/1                                */
+#define LP_CMD_CAM_REG_WR   9u  /* arg0 = reg16, arg1 = val (raw SCCB write)  */
+#define LP_CMD_CAM_REG_RD  10u  /* arg0 = reg16 -> rd_result = val            */
 
-#define LP_CMD_MAX          LP_CMD_CAM_TESTPAT
+#define LP_CMD_MAX          LP_CMD_CAM_REG_RD
 
 #define LP_CMD_QUEUE_LEN    8u  /* power of two */
 

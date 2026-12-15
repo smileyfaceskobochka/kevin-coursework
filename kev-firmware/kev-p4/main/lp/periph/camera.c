@@ -232,10 +232,25 @@ static void camera_tick(void)
 static bool camera_cmd(uint32_t cmd, uint32_t arg0, uint32_t arg1,
                        uint32_t *result)
 {
-    (void)arg1;
-    (void)result;
-
     switch (cmd) {
+    /* Raw SCCB access for the Settings-tab register lab. The write is
+     * queued first so a following read (same ring, same order) reads
+     * back what was just written; cam_ok reports the SCCB result. */
+    case LP_CMD_CAM_REG_WR: {
+        const bool ok = cam_write((uint16_t)arg0, (uint8_t)arg1);
+        periph_shared.cam_ok = ok;
+        *result = ok ? 1u : 0u;
+        return true;
+    }
+
+    case LP_CMD_CAM_REG_RD: {
+        bool ok = false;
+        const uint8_t val = cam_read((uint16_t)arg0, &ok);
+        periph_shared.cam_ok = ok;
+        *result = (uint32_t)val | (ok ? 0x100u : 0u); /* bit8 = SCCB acked */
+        return true;
+    }
+
     case LP_CMD_CAM_EXP_AUTO:
         cam_exposure_auto(arg0 != 0);
         return true;
