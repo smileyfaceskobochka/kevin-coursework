@@ -28,6 +28,7 @@
 #include "lvgl.h"
 #include "ui_theme.h"
 #include "ui_icons.h"
+#include "ui_slider.h"
 #include "tabs.h"
 #include "motion.h"
 #include "face_track.h"
@@ -55,7 +56,6 @@
 #define ROW_GAP       2
 #define HEADER_H      24
 #define SWITCH_ROW_H  26
-#define SLIDER_TOP_H  24
 
 static lv_obj_t *s_scr;
 
@@ -300,176 +300,6 @@ static void build_preview(lv_obj_t *scr)
     s_face_box = fb;
 }
 
-/* ------------------------------------------------------------- slider -- */
-/* Compact Material 3 slider: thick track, thin tall handle and a gap of
- * background around the handle. LVGL's knob is always square and sized
- * from the object height, so the handle cannot be a built-in part: the
- * widget stays a normal lv_slider for value/drag, its built-in track and
- * knob are transparent, and the visuals are painted here. MAIN padding
- * is half the handle width so LVGL's drag mapping lines up with the
- * handle position computed below. */
-
-typedef struct {
-    int track_h;
-    int handle_w;
-    int handle_h;
-    int gap;
-
-    lv_obj_t *slider;
-    lv_obj_t *value_lb;
-    const char *fmt;
-    void (*apply)(int);
-} slider_t;
-
-/* One track segment: rounded at the outer end, flat at the end facing the
- * handle (Material's small inside corner). */
-static void md3_seg(lv_layer_t *layer, int32_t x1, int32_t x2, int32_t y1,
-                    int32_t y2, int h, uint32_t color, bool round_l,
-                    bool round_r)
-{
-    if (x2 <= x1) {
-        return;
-    }
-    int32_t r = (y2 - y1 + 1) / 2;
-
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.base.layer = layer;
-    d.bg_opa = LV_OPA_COVER;
-    d.bg_color = lv_color_hex(color);
-    d.radius = r;
-
-    lv_area_t a = { x1, y1, x2, y2 };
-    lv_draw_rect(layer, &d, &a);
-
-    /* square off the end that meets the handle */
-    if (!round_l && (x2 - x1) >= r) {
-        d.radius = 0;
-        a.x1 = x1;
-        a.x2 = x1 + r;
-        lv_draw_rect(layer, &d, &a);
-    }
-    if (!round_r && (x2 - x1) >= r) {
-        d.radius = 0;
-        a.x1 = x2 - r;
-        a.x2 = x2;
-        lv_draw_rect(layer, &d, &a);
-    }
-}
-
-static void md3_slider_draw(lv_event_t *e)
-{
-    lv_obj_t *sl = lv_event_get_target(e);
-    slider_t *cfg = lv_event_get_user_data(e);
-    lv_layer_t *layer = lv_event_get_layer(e);
-
-    lv_area_t c;
-    lv_obj_get_coords(sl, &c);
-    int32_t w = lv_area_get_width(&c);
-    int32_t cy = c.y1 + lv_area_get_height(&c) / 2;
-
-    int32_t vmin = lv_slider_get_min_value(sl);
-    int32_t vmax = lv_slider_get_max_value(sl);
-    int32_t span = vmax - vmin;
-    int32_t val = lv_slider_get_value(sl);
-    int32_t frac_q = span > 0
-                         ? (int32_t)(((int64_t)(val - vmin) << 12) / span)
-                         : 0;
-
-    const int32_t half = cfg->handle_w / 2;
-    int32_t cx = c.x1 + half +
-                 (int32_t)(((int64_t)(w - cfg->handle_w) * frac_q) >> 12);
-
-    int32_t y1 = cy - cfg->track_h / 2;
-    int32_t y2 = y1 + cfg->track_h - 1;
-
-    /* inactive: right of the handle */
-    md3_seg(layer, cx + half + cfg->gap, c.x2, y1, y2, cfg->track_h,
-            UI_COL_SECONDARY_CONTAINER, false, true);
-
-    /* active: left of the handle */
-    md3_seg(layer, c.x1, cx - half - cfg->gap, y1, y2, cfg->track_h,
-            UI_COL_PRIMARY, true, false);
-
-    /* handle: tall thin pill */
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.base.layer = layer;
-    d.bg_opa = LV_OPA_COVER;
-    d.bg_color = lv_color_hex(UI_COL_PRIMARY);
-    d.radius = half;
-
-    lv_area_t a = {
-        cx - half,
-        cy - cfg->handle_h / 2,
-        cx - half + cfg->handle_w - 1,
-        cy - cfg->handle_h / 2 + cfg->handle_h - 1,
-    };
-    lv_draw_rect(layer, &d, &a);
-}
-
-static void slider_event(lv_event_t *e)
-{
-    slider_t *cfg = lv_event_get_user_data(e);
-    int v = (int)lv_slider_get_value(lv_event_get_target(e));
-
-    if (cfg->value_lb != NULL) {
-        lv_label_set_text_fmt(cfg->value_lb, cfg->fmt, v);
-    }
-    if (cfg->apply != NULL) {
-        cfg->apply(v);
-    }
-}
-
-static void md3_slider_create(lv_obj_t *parent, slider_t *cfg, int min,
-                              int max, int value)
-{
-    lv_obj_t *sl = lv_slider_create(parent);
-    cfg->slider = sl;
-    /* The MD3 visuals are painted by md3_slider_draw(); the built-in parts
-     * only provide value handling and the drag hit area. */
-    lv_obj_set_size(sl, LV_PCT(100), cfg->handle_h);
-    lv_slider_set_range(sl, min, max);
-    lv_slider_set_value(sl, value, LV_ANIM_OFF);
-
-    lv_obj_set_style_bg_opa(sl, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(sl, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_TRANSP, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_TRANSP, LV_PART_KNOB);
-
-    /* half the handle width: LVGL's drag mapping then tracks the handle */
-    lv_obj_set_style_pad_left(sl, cfg->handle_w / 2, LV_PART_MAIN);
-    lv_obj_set_style_pad_right(sl, cfg->handle_w / 2, LV_PART_MAIN);
-
-    lv_obj_add_event_cb(sl, md3_slider_draw, LV_EVENT_DRAW_MAIN, cfg);
-    lv_obj_add_event_cb(sl, slider_event, LV_EVENT_VALUE_CHANGED, cfg);
-}
-
-/* Slider block: name + live value on top, compact MD3 slider underneath. */
-static lv_obj_t *slider_block(lv_obj_t *card, uint32_t icon,
-                              const char *name, slider_t *cfg, int min,
-                              int max, int value)
-{
-    lv_obj_t *box = lv_obj_create(card);
-    lv_obj_remove_style_all(box);
-    lv_obj_set_size(box, LV_PCT(100), SLIDER_TOP_H + 2 + cfg->handle_h);
-    lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(box, 2, 0);
-
-    lv_obj_t *top = ctl_row(box, icon, name, SLIDER_TOP_H);
-    cfg->value_lb = lv_label_create(top);
-    lv_label_set_text_fmt(cfg->value_lb, cfg->fmt, value);
-    lv_obj_set_style_text_font(cfg->value_lb, UI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(cfg->value_lb,
-                                lv_color_hex(UI_COL_ON_SURFACE_VARIANT), 0);
-
-    md3_slider_create(box, cfg, min, max, value);
-    return box;
-}
-
 /* ------------------------------------------------------- camera card -- */
 
 /* MD3 switch: container-high track + light knob when off, primary track +
@@ -631,7 +461,7 @@ static void auto_exposure_event(lv_event_t *e)
     settings_save();
 }
 
-static slider_t s_exp_slider = {
+static ui_slider_t s_exp_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -640,7 +470,7 @@ static slider_t s_exp_slider = {
     .apply = exposure_apply,
 };
 
-static slider_t s_bright_slider = {
+static ui_slider_t s_bright_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -649,7 +479,7 @@ static slider_t s_bright_slider = {
     .apply = brightness_apply,
 };
 
-static slider_t s_contrast_slider = {
+static ui_slider_t s_contrast_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -658,7 +488,7 @@ static slider_t s_contrast_slider = {
     .apply = contrast_apply,
 };
 
-static slider_t s_sat_slider = {
+static ui_slider_t s_sat_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -667,7 +497,7 @@ static slider_t s_sat_slider = {
     .apply = saturation_apply,
 };
 
-static slider_t s_zoom_slider = {
+static ui_slider_t s_zoom_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -688,16 +518,6 @@ static void switch_set(lv_obj_t *sw, bool on)
     }
 }
 
-static void slider_set(slider_t *cfg, int value)
-{
-    if (cfg->slider != NULL) {
-        lv_slider_set_value(cfg->slider, value, LV_ANIM_OFF);
-    }
-    if (cfg->value_lb != NULL) {
-        lv_label_set_text_fmt(cfg->value_lb, cfg->fmt, value);
-    }
-}
-
 static void build_camera_settings(lv_obj_t *scr)
 {
     const settings_t *st = settings_get();
@@ -714,27 +534,28 @@ static void build_camera_settings(lv_obj_t *scr)
     /* Manual exposure level is only useful when auto is off. Hidden in a
      * flex column, it takes no space until the switch flips. */
     s_exp_val = st->exposure;
-    s_exp_box = slider_block(card, UI_ICON_BRIGHTNESS, "Exposure",
-                             &s_exp_slider,
-                             UI_CAMERA_EXPOSURE_MIN, UI_CAMERA_EXPOSURE_MAX,
-                             st->exposure);
+    s_exp_box = ui_slider_block(card, UI_ICON_BRIGHTNESS, "Exposure",
+                                &s_exp_slider,
+                                UI_CAMERA_EXPOSURE_MIN, UI_CAMERA_EXPOSURE_MAX,
+                                st->exposure);
     lv_obj_set_hidden(s_exp_box, st->auto_exposure != 0);
 
-    (void)slider_block(card, UI_ICON_LIGHT_MODE, "Brightness",
-                       &s_bright_slider,
-                       UI_CAMERA_BRIGHTNESS_MIN, UI_CAMERA_BRIGHTNESS_MAX,
-                       st->brightness);
+    (void)ui_slider_block(card, UI_ICON_LIGHT_MODE, "Brightness",
+                          &s_bright_slider,
+                          UI_CAMERA_BRIGHTNESS_MIN, UI_CAMERA_BRIGHTNESS_MAX,
+                          st->brightness);
 
-    (void)slider_block(card, UI_ICON_TUNE, "Contrast", &s_contrast_slider,
-                       UI_CAMERA_CONTRAST_MIN, UI_CAMERA_CONTRAST_MAX,
-                       st->contrast);
+    (void)ui_slider_block(card, UI_ICON_TUNE, "Contrast", &s_contrast_slider,
+                          UI_CAMERA_CONTRAST_MIN, UI_CAMERA_CONTRAST_MAX,
+                          st->contrast);
 
-    (void)slider_block(card, UI_ICON_EQUALIZER, "Saturation", &s_sat_slider,
-                       UI_CAMERA_SATURATION_MIN, UI_CAMERA_SATURATION_MAX,
-                       st->saturation);
+    (void)ui_slider_block(card, UI_ICON_EQUALIZER, "Saturation",
+                          &s_sat_slider,
+                          UI_CAMERA_SATURATION_MIN, UI_CAMERA_SATURATION_MAX,
+                          st->saturation);
 
-    (void)slider_block(card, UI_ICON_SEARCH, "Zoom", &s_zoom_slider,
-                       UI_CAMERA_ZOOM_MIN, UI_CAMERA_ZOOM_MAX, st->zoom);
+    (void)ui_slider_block(card, UI_ICON_SEARCH, "Zoom", &s_zoom_slider,
+                          UI_CAMERA_ZOOM_MIN, UI_CAMERA_ZOOM_MAX, st->zoom);
 
     s_zoom = st->zoom;
     s_mirror = st->mirror != 0;
@@ -767,7 +588,7 @@ static void motion_sens_apply(int v)
     settings_save();
 }
 
-static slider_t s_sens_slider = {
+static ui_slider_t s_sens_slider = {
     .track_h = 8,
     .handle_w = 4,
     .handle_h = 22,
@@ -810,12 +631,12 @@ void ui_camera_apply_settings(void)
     }
     switch_set(s_motion_sw, st->motion_enabled != 0);
 
-    slider_set(&s_exp_slider, st->exposure);
-    slider_set(&s_bright_slider, st->brightness);
-    slider_set(&s_contrast_slider, st->contrast);
-    slider_set(&s_sat_slider, st->saturation);
-    slider_set(&s_zoom_slider, st->zoom);
-    slider_set(&s_sens_slider, st->motion_sensitivity);
+    ui_slider_set(&s_exp_slider, st->exposure);
+    ui_slider_set(&s_bright_slider, st->brightness);
+    ui_slider_set(&s_contrast_slider, st->contrast);
+    ui_slider_set(&s_sat_slider, st->saturation);
+    ui_slider_set(&s_zoom_slider, st->zoom);
+    ui_slider_set(&s_sens_slider, st->motion_sensitivity);
 
     s_applying = false;
 }
@@ -938,8 +759,8 @@ static void build_motion(lv_obj_t *scr)
     s_motion_sw = switch_row(card, UI_ICON_CHECK, "Enable",
                              motion_get_enabled(), motion_enable_event);
 
-    (void)slider_block(card, UI_ICON_SPEED, "Sensitivity", &s_sens_slider,
-                       0, 100, motion_get_sensitivity());
+    (void)ui_slider_block(card, UI_ICON_SPEED, "Sensitivity", &s_sens_slider,
+                          0, 100, motion_get_sensitivity());
 
     s_motion_info = lv_label_create(card);
     lv_label_set_text(s_motion_info, "No motion");

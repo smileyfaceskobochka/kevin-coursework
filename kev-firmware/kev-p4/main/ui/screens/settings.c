@@ -26,6 +26,7 @@
 #include "lvgl.h"
 #include "ui_theme.h"
 #include "ui_icons.h"
+#include "ui_slider.h"
 #include "tabs.h"
 #include "display_config.h"
 #include "panel.h"
@@ -75,8 +76,15 @@ static lv_obj_t *s_volume_lb;
 static lv_obj_t *s_movement_lb;
 
 /* Display brightness */
-static lv_obj_t *s_bright_lb;
-static lv_obj_t *s_bright_slider;
+static void brightness_apply(int v);
+static ui_slider_t s_bright_slider = {
+    .track_h = 8,
+    .handle_w = 4,
+    .handle_h = 22,
+    .gap = 4,
+    .fmt = "%d%%",
+    .apply = brightness_apply,
+};
 
 /* Advanced message */
 static lv_obj_t *s_adv_msg;
@@ -246,22 +254,18 @@ static void apply_brightness(int percent)
 static void update_brightness_widgets(void)
 {
     const int v = settings_get()->display_brightness;
-    if (s_bright_lb != NULL) {
-        lv_label_set_text_fmt(s_bright_lb, "%d%%", v);
-    }
-    if (s_bright_slider != NULL && lv_slider_get_value(s_bright_slider) != v) {
-        lv_slider_set_value(s_bright_slider, v, LV_ANIM_OFF);
+    if (s_bright_slider.slider != NULL &&
+        lv_slider_get_value(s_bright_slider.slider) != v) {
+        ui_slider_set(&s_bright_slider, v);
+    } else if (s_bright_slider.value_lb != NULL) {
+        lv_label_set_text_fmt(s_bright_slider.value_lb, "%d%%", v);
     }
 }
 
-static void brightness_event(lv_event_t *e)
+static void brightness_apply(int v)
 {
-    const int v = (int)lv_slider_get_value(lv_event_get_target(e));
     settings_mut()->display_brightness = (uint8_t)v;
     settings_touch();
-    if (s_bright_lb != NULL) {
-        lv_label_set_text_fmt(s_bright_lb, "%d%%", v);
-    }
     apply_brightness(v);
 }
 
@@ -523,30 +527,9 @@ static void build_display(lv_obj_t *scr)
 
     (void)card_header(c, UI_ICON_BRIGHTNESS, "Display", NULL);
 
-    lv_obj_t *br = row(c, 22);
-    ui_icon_create(br, UI_ICON_BRIGHTNESS, UI_ICON_FONT,
-                   UI_COL_ON_SURFACE_VARIANT);
-    lv_obj_t *bl = label(br, "Brightness", UI_FONT_BODY, UI_COL_ON_SURFACE);
-    lv_obj_set_flex_grow(bl, 1);
-    s_bright_lb = label(br, "100%", UI_FONT_LABEL, UI_COL_PRIMARY);
-
-    s_bright_slider = lv_slider_create(c);
-    lv_obj_set_width(s_bright_slider, LV_PCT(100));
-    lv_obj_set_height(s_bright_slider, 28);
-    lv_slider_set_range(s_bright_slider, 10, 100);
-    lv_slider_set_value(s_bright_slider, st->display_brightness, LV_ANIM_OFF);
-    lv_obj_set_style_bg_opa(s_bright_slider, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_bright_slider,
-        lv_color_hex(UI_COL_SECONDARY_CONTAINER), LV_PART_MAIN);
-    lv_obj_set_style_radius(s_bright_slider, UI_SHAPE_FULL, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_bright_slider, lv_color_hex(UI_COL_PRIMARY),
-                              LV_PART_INDICATOR);
-    lv_obj_set_style_radius(s_bright_slider, UI_SHAPE_FULL, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(s_bright_slider, lv_color_hex(UI_COL_PRIMARY),
-                              LV_PART_KNOB);
-    lv_obj_set_style_pad_all(s_bright_slider, 6, LV_PART_KNOB);
-    lv_obj_add_event_cb(s_bright_slider, brightness_event,
-                        LV_EVENT_VALUE_CHANGED, NULL);
+    (void)ui_slider_block(c, UI_ICON_BRIGHTNESS, "Brightness",
+                          &s_bright_slider, 10, 100,
+                          st->display_brightness);
 
     small_line(c, "Panel backlight; saved with your settings.");
     (void)info_row(c, UI_ICON_BEDTIME, "Idle", "30 s home, 60 s sleep", 120);

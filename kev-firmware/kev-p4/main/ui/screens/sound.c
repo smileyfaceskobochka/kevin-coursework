@@ -23,6 +23,7 @@
 #include "lvgl.h"
 #include "ui_theme.h"
 #include "ui_icons.h"
+#include "ui_slider.h"
 #include "tabs.h"
 #include "settings.h"
 
@@ -46,7 +47,15 @@
 
 static lv_obj_t *s_scr;
 static lv_obj_t *s_val_lb;
-static lv_obj_t *s_slider;
+static void volume_apply(int v);
+static ui_slider_t s_volume_slider = {
+    .track_h = 8,
+    .handle_w = 4,
+    .handle_h = 22,
+    .gap = 4,
+    .fmt = "%d%%",
+    .apply = volume_apply,
+};
 static lv_obj_t *s_mute_sw;
 static lv_obj_t *s_state_pill;
 static lv_obj_t *s_state_lb;
@@ -187,9 +196,9 @@ static void update_volume_widgets(void)
         lv_obj_set_style_text_color(s_val_lb,
             lv_color_hex(muted ? UI_COL_OUTLINE : UI_COL_ON_SURFACE), 0);
     }
-    if (s_slider != NULL && lv_slider_get_value(s_slider) !=
-                               st->sound_volume) {
-        lv_slider_set_value(s_slider, st->sound_volume, LV_ANIM_OFF);
+    if (s_volume_slider.slider != NULL &&
+        lv_slider_get_value(s_volume_slider.slider) != st->sound_volume) {
+        ui_slider_set(&s_volume_slider, st->sound_volume);
     }
     if (s_mute_sw != NULL) {
         if (muted) {
@@ -211,9 +220,8 @@ static void update_volume_widgets(void)
     }
 }
 
-static void volume_event(lv_event_t *e)
+static void volume_apply(int v)
 {
-    const int v = (int)lv_slider_get_value(lv_event_get_target(e));
     settings_mut()->sound_volume = (int16_t)v;
     settings_touch();
     update_volume_widgets();
@@ -260,22 +268,7 @@ static void build_volume(lv_obj_t *scr)
 
     s_val_lb = label(c, "60%", UI_FONT_HEADLINE, UI_COL_ON_SURFACE);
 
-    s_slider = lv_slider_create(c);
-    lv_obj_set_width(s_slider, LV_PCT(100));
-    lv_obj_set_height(s_slider, 32);
-    lv_slider_set_range(s_slider, 0, 100);
-    lv_slider_set_value(s_slider, st->sound_volume, LV_ANIM_OFF);
-    lv_obj_set_style_bg_opa(s_slider, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_slider,
-        lv_color_hex(UI_COL_SECONDARY_CONTAINER), LV_PART_MAIN);
-    lv_obj_set_style_radius(s_slider, UI_SHAPE_FULL, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_slider, lv_color_hex(UI_COL_PRIMARY),
-                              LV_PART_INDICATOR);
-    lv_obj_set_style_radius(s_slider, UI_SHAPE_FULL, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(s_slider, lv_color_hex(UI_COL_PRIMARY),
-                              LV_PART_KNOB);
-    lv_obj_set_style_pad_all(s_slider, 6, LV_PART_KNOB);
-    lv_obj_add_event_cb(s_slider, volume_event, LV_EVENT_VALUE_CHANGED, NULL);
+    (void)ui_slider_create(c, &s_volume_slider, 0, 100, st->sound_volume);
 
     lv_obj_t *presets = row(c, BTN_H);
     static const int PRESETS[] = { 25, 50, 75, 100 };

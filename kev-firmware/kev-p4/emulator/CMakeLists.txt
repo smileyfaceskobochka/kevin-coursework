@@ -27,6 +27,7 @@ set(UI_SRC
     ${PROJECT_ROOT}/main/ui/app.c
     ${PROJECT_ROOT}/main/ui/ui_theme.c
     ${PROJECT_ROOT}/main/ui/ui_icons.c
+    ${PROJECT_ROOT}/main/ui/ui_slider.c
     ${PROJECT_ROOT}/main/ui/fonts/ui_font_icons_24.c
     ${PROJECT_ROOT}/main/ui/fonts/ui_font_icons_filled_24.c
     ${PROJECT_ROOT}/main/ui/screens/home.c
