@@ -83,6 +83,15 @@ typedef void (*cam_stream_cb_t)(const uint8_t *rgb888, int w, int h,
                                 uint32_t timestamp_ms);
 void cam_set_stream_cb(cam_stream_cb_t cb);
 
+/* Raw OV5647 register access for the Settings-tab register lab. The
+ * sensor's SCCB pins sit on the panel I2C bus, which the LP core owns
+ * after boot, so both go through the LP camera module's mailbox command
+ * and return false when the link is down or SCCB did not answer.
+ * Reads are safe; an arbitrary write can blank or hang the stream until
+ * the board is rebooted. */
+bool ui_camera_ctl_reg_read(uint16_t reg, uint8_t *val);
+bool ui_camera_ctl_reg_write(uint16_t reg, uint8_t val);
+
 /* Temporary: log the ISP handle and its hardware pointer. */
 void cam_isp_probe(const char *where);
 void cam_heap_check(const char *where);

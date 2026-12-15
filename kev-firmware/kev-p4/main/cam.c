@@ -783,6 +783,24 @@ void cam_get_state(cam_state_t *out)
  * each, so a slider drag never blocks the frame loop. Mirror, flip and
  * zoom are handled by the CPU preview scaler above. */
 
+bool ui_camera_ctl_reg_read(uint16_t reg, uint8_t *val)
+{
+    if (!lp_link_running()) {
+        return false;
+    }
+    const uint32_t r = lp_link_cmd(LP_CMD_CAM_REG_RD, reg, 0, true);
+    *val = (uint8_t)(r & 0xff);
+    return (r & 0x100u) != 0;
+}
+
+bool ui_camera_ctl_reg_write(uint16_t reg, uint8_t val)
+{
+    if (!lp_link_running()) {
+        return false;
+    }
+    return lp_link_cmd(LP_CMD_CAM_REG_WR, reg, val, true) != 0;
+}
+
 void ui_camera_ctl_exposure_auto(bool on)
 {
     s_auto_exp = on;
