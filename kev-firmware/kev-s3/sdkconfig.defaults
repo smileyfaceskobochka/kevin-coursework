@@ -1,0 +1,14 @@
+# kev-s3 defaults — differential head mechanism test (2x JGA DC motor +
+# quadrature encoder via one TC1508A module)
+CONFIG_IDF_TARGET="esp32s3"
+
+# This board's USB is the ESP32-S3's native USB Serial/JTAG controller
+# (303a:1001, /dev/ttyACM0), not a USB-UART bridge. The keyboard console
+# (printf telemetry + getchar keys) must therefore be the USB Serial/JTAG
+# console. With the default UART0 primary console, stdin/stdout go to
+# GPIO43/44 where nothing is attached on this board: the monitor shows
+# boot logs (mirrored to the secondary USB console) but no banner, no
+# telemetry and dead keys. If a different board variant with a real
+# UART bridge is used instead, switch back to
+# CONFIG_ESP_CONSOLE_UART_DEFAULT=y.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
