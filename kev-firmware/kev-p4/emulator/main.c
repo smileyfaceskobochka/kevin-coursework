@@ -388,6 +388,44 @@ void ui_camera_ctl_test_pattern(bool on)
     camera_host_set_test_pattern(on);
 }
 
+/* ---- register lab (host implementation) ----
+ * The Settings tab pokes raw sensor registers. A webcam has none, so the
+ * host keeps a tiny register file: the OV5647 ID answers as 0x5647, the
+ * preset blocks start at 0, and any other address reads back 0. That is
+ * enough to check the lab's layout and its read/write path. */
+static struct {
+    uint16_t reg;
+    uint8_t val;
+} s_lab_regs[] = {
+    { 0x300A, 0x56 }, { 0x300B, 0x47 }, { 0x3000, 0x02 },
+    { 0x3010, 0x04 }, { 0x3B00, 0x00 }, { 0x3B08, 0x00 },
+    { 0x3503, 0x00 }, { 0x503D, 0x00 },
+};
+#define LAB_REGS_N (sizeof(s_lab_regs) / sizeof(s_lab_regs[0]))
+
+bool ui_camera_ctl_reg_read(uint16_t reg, uint8_t *val)
+{
+    *val = 0;
+    for (unsigned i = 0; i < LAB_REGS_N; i++) {
+        if (s_lab_regs[i].reg == reg) {
+            *val = s_lab_regs[i].val;
+            break;
+        }
+    }
+    return true;
+}
+
+bool ui_camera_ctl_reg_write(uint16_t reg, uint8_t val)
+{
+    for (unsigned i = 0; i < LAB_REGS_N; i++) {
+        if (s_lab_regs[i].reg == reg) {
+            s_lab_regs[i].val = val;
+            break;
+        }
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     parse_args(argc, argv);
