@@ -13,6 +13,8 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_mipi_dsi.h"
 
+#include "sdkconfig.h"
+
 #include "display_config.h"
 #include "panel.h"
 #include "touch.h"
@@ -43,6 +45,7 @@ static volatile uint32_t s_flush_frame; /* commit target of the pending flush */
 static volatile bool s_flush_pending;
 static volatile uint32_t s_flip_in_call; /* flips (draw_bitmap commits) per handler call */
 
+#if CONFIG_P4_DEBUG_DIAG
 /* compositor flip rate / cost report (1 Hz, lvgl_task) */
 static uint32_t s_rep_flips;
 static uint32_t s_rep_iters;
@@ -51,6 +54,7 @@ static uint32_t s_rep_handler_us;
 static uint32_t s_rep_ms_sum;
 static int64_t s_next_report;
 static int64_t t_iter0;
+#endif
 
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data);
 
@@ -187,19 +191,24 @@ static void lvgl_task(void *arg)
          * previous flush commits while this task sleeps, so the refresh
          * pass never blocks on vsync (refr time = real render work) and
          * rendering never targets the buffer being scanned out. */
+#if CONFIG_P4_DEBUG_DIAG
         t_iter0 = esp_timer_get_time();
+#endif
         uint32_t f0 = s_frame_cnt;
         while (s_frame_cnt == f0) {
             vTaskDelay(1);
         }
         vTaskDelay(1); /* settle margin past the boundary */
+#if CONFIG_P4_DEBUG_DIAG
         s_rep_wait_us += (esp_timer_get_time() - t_iter0);
         t_iter0 = esp_timer_get_time();
+#endif
         s_flip_in_call = 0;
         /* newest camera preview frame, if the camera screen is up and a
          * new one arrived since the last pass (cheap pointer compare) */
         cam_pump();
         lv_task_handler();
+#if CONFIG_P4_DEBUG_DIAG
         s_rep_handler_us += (esp_timer_get_time() - t_iter0);
         /* 1 Hz compositor report: real flip rate + composite cost */
         int64_t now_us = esp_timer_get_time();
@@ -219,6 +228,7 @@ static void lvgl_task(void *arg)
             s_rep_ms_sum = 0;
         }
         s_rep_iters++;
+#endif
         /* 1 flip/call is the invariant; 2 is the legit extra pass (perf
          * label once per second, button click); >2 means coalescing broke */
         if (s_flip_in_call > 2) {
@@ -235,10 +245,14 @@ static void lvgl_task(void *arg)
                  * content on the flip after the next content update. */
                 uint8_t *back = s_scanned_fb == s_fbs[0] ? s_fbs[1] : s_fbs[0];
                 int bidx = back == s_fbs[0] ? 0 : 1;
+#if CONFIG_P4_DEBUG_DIAG
                 int64_t t0 = esp_timer_get_time();
+#endif
                 comp_composite(back, bidx);
+#if CONFIG_P4_DEBUG_DIAG
                 s_rep_flips++;
                 s_rep_ms_sum += (uint32_t)((esp_timer_get_time() - t0) / 1000);
+#endif
                 /* PPA wrote the composite straight to PSRAM (cache handled
                  * per-op by the driver); queue the flip like flush_cb does */
                 esp_lcd_panel_draw_bitmap(s_panel,

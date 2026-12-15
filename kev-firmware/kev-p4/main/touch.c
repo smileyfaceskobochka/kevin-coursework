@@ -189,8 +189,9 @@ static void touch_task_lp(void *arg)
             }
             was_touched = touched;
         }
-        /* mailbox reads are uncached but cheap; sample at 2 ms */
-        vTaskDelay(pdMS_TO_TICKS(2));
+        /* The LP core publishes at 10 ms; polling the mailbox at the same
+         * cadence keeps wakeups/s low without adding noticeable latency. */
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 

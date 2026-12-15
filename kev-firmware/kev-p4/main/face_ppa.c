@@ -13,9 +13,6 @@
 
 static const char *TAG = "face_ppa";
 
-/* Temporary: 1 = build the detector input on the CPU instead of the PPA. */
-#define FACE_ROI_CPU 1
-
 #define SLOT_PIXELS (FACE_INPUT_W * FACE_INPUT_H * 3)
 #define SLOT_ALLOC  ((SLOT_PIXELS + 127) & ~127)
 
@@ -240,11 +237,6 @@ void face_ppa_service(const uint8_t *rgb888)
         ESP_LOGW(TAG, "PPA crop failed (0x%x), CPU fallback", err);
         scale_cpu(rgb888, s_img[slot], x, y, w, h);
     }
-#if FACE_ROI_CPU
-    /* Temporary: bypass the PPA so the detector input can be compared
-     * against the hardware crop. */
-    scale_cpu(rgb888, s_img[slot], x, y, w, h);
-#endif
 
     if (xQueueSend(s_q, &slot, 0) != pdTRUE) {
         face_ppa_release(slot);

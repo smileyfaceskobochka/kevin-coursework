@@ -29,6 +29,7 @@
 #include "cam.h"
 #include "settings.h"
 #include "screens/camera.h"
+#include "net.h"
 
 static const char *TAG = "kev-p4";
 
@@ -97,4 +98,10 @@ void app_main(void)
 
     /* 11. Touch reader (LP-core mailbox consumer; gestures + LVGL indev) */
     touch_start();
+
+    /* 12. Networking + streaming (additive; the UI/camera pipes above are
+     *     untouched). Wi-Fi comes up in the background over the on-board
+     *     ESP32-C6; once it has an IP, net.c starts the WebSocket slave and
+     *     the RTSP H.264 server (both need lwIP initialised). */
+    net_start();
 }

@@ -29,9 +29,12 @@ static const char *TAG = "motion_ppa";
 #define GRAY_W       (MOTION_GRID_W * 4)
 #define GRAY_H       (MOTION_GRID_H * 4)
 
-/* PPA wants the output address AND size aligned to the cache line. */
+/* PPA wants the output address AND size aligned to the cache line (128 B
+ * for PSRAM on the P4). The buffer lives in PSRAM so internal SRAM stays
+ * available for DMA-critical allocations such as the H.264 reference
+ * frame. */
 #define GRAY_BYTES   (GRAY_W * GRAY_H)
-#define GRAY_ALLOC   ((GRAY_BYTES + 63) & ~63)
+#define GRAY_ALLOC   ((GRAY_BYTES + 127) & ~127)
 
 /* 16:9 source block covering the whole grid. */
 #define SRC_W        (MOTION_GRID_W * 16)
@@ -61,10 +64,10 @@ esp_err_t motion_ppa_init(void)
         return ESP_OK;
     }
 
-    s_gray = heap_caps_aligned_alloc(64, GRAY_ALLOC,
-                                     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    s_gray = heap_caps_aligned_alloc(128, GRAY_ALLOC,
+                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (s_gray == NULL) {
-        ESP_LOGE(TAG, "no internal RAM for the luma grid");
+        ESP_LOGE(TAG, "no PSRAM for the luma grid");
         return ESP_ERR_NO_MEM;
     }
     memset(s_gray, 0, GRAY_ALLOC);
@@ -116,7 +119,6 @@ esp_err_t motion_ppa_init(void)
     s_ready = true;
     ESP_LOGI(TAG, "PPA %dx%d RGB888 -> %dx%d GRAY8 (1/4, %dx%d grid)",
              SRC_W, SRC_H, GRAY_W, GRAY_H, MOTION_GRID_W, MOTION_GRID_H);
-    ESP_LOGW(TAG, "diag: grid %p (%u B)", (void *)s_gray, (unsigned)GRAY_ALLOC);
     return ESP_OK;
 }
 

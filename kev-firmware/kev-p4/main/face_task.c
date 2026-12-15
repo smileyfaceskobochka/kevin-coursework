@@ -3,10 +3,14 @@
 
 #include <string.h>
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
+
+#include "sdkconfig.h"
 
 #include "cam.h"
 #include "face_dl.h"
@@ -55,9 +59,10 @@ static void look_at_box(const face_box_t *b)
     head_look_at(nx, ny);
 }
 
-/* Temporary: detection trace (count, ROI, best box, channel means) plus a
+/* Optional detection trace (count, ROI, best box, channel means) plus a
  * coarse luma map of the detector input, so the serial log shows what the
- * detector actually sees. */
+ * detector actually sees. Disabled unless CONFIG_P4_DEBUG_DIAG is set. */
+#if CONFIG_P4_DEBUG_DIAG
 #define TRACE_W 40
 #define TRACE_H 15
 
@@ -90,6 +95,7 @@ static void face_trace(const uint8_t *img, const face_request_t *req, int n,
         ESP_LOGW(TAG, "|%s|", line);
     }
 }
+#endif /* CONFIG_P4_DEBUG_DIAG */
 
 static void face_task(void *arg)
 {
@@ -121,9 +127,11 @@ static void face_task(void *arg)
             if (slot >= 0) {
                 const uint8_t *img = face_ppa_image(slot);
                 const int n = face_dl_detect(img, dets, FACE_MAX_DETS);
+#if CONFIG_P4_DEBUG_DIAG
                 if (n >= 0) {
                     face_trace(img, &req, n, dets);
                 }
+#endif
                 face_ppa_release(slot);
                 if (n >= 0) {
                     face_track_result(dets, n, &req, now_ms());
@@ -166,9 +174,13 @@ esp_err_t face_task_start(int cam_w, int cam_h, int view_w, int view_h)
     head_init();
 
     /* The esp-dl model loader builds the whole tensor graph on the stack
-     * (std containers + flatbuffer parsing); 10 KB was not enough. Face
-     * work follows the camera pipeline on core 1, not the UI core. */
-    if (xTaskCreatePinnedToCore(face_task, "face", 32768, NULL, 2, NULL, 1) !=
+     * (std containers + flatbuffer parsing); 10 KB was not enough. Put the
+     * stack in PSRAM: internal SRAM is needed for the camera/ISP and H.264
+     * hardware DMA buffers. Face work follows the camera pipeline on core
+     * 1, not the UI core. */
+    if (xTaskCreatePinnedToCoreWithCaps(face_task, "face", 32768, NULL, 2,
+                                        NULL, 1,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) !=
         pdPASS) {
         ESP_LOGE(TAG, "task create failed");
         return ESP_ERR_NO_MEM;

@@ -9,10 +9,14 @@ CONFIG_SPIRAM_SPEED_200M=y
 # skip the ~900 ms PSRAM self-test at boot (Kconfig: "disable for slightly
 # faster startup"); PSRAM is soldered on the kit, no test needed each boot
 # CONFIG_SPIRAM_MEMTEST is not set
-CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 
 CONFIG_FREERTOS_HZ=1000
+
+# Full optimization (-O2): the camera scaler (and the RTP packetisation in the
+# RTSP H.264 path) are CPU-bound in the -Og debug default.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
 # LVGL 9: PPA draw unit (fills/blits/images on the 2D DMA engine), bigger
 # internal pool for LVGL objects, FreeRTOS-safe OS layer
@@ -26,6 +30,12 @@ CONFIG_LV_MEM_SIZE=196608
 CONFIG_LV_DEF_REFR_PERIOD=10
 CONFIG_LV_DRAW_BUF_ALIGN=64
 CONFIG_LV_DRAW_BUF_STRIDE_ALIGN=32
+
+# UI fonts used by ui_theme.h (label/body/title/headline)
+CONFIG_LV_FONT_MONTSERRAT_12=y
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
 
 # 16 MB NOR flash on the board (default 2 MB would shrink the app partition)
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
@@ -56,3 +66,26 @@ CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW8_800X640_50FPS=y
 # failure be reported (and tracked as "detector unavailable") instead of
 # aborting the whole UI. face_dl.cpp catches bad_alloc.
 CONFIG_COMPILER_CXX_EXCEPTIONS=y
+
+# ---------------------------------------------------------------------------
+# Wi-Fi via the on-board ESP32-C6 (ESP-Hosted / esp_wifi_remote)
+# ---------------------------------------------------------------------------
+# The ESP32-P4 has no radio. The Waveshare kit wires the ESP32-C6 as an
+# ESP-Hosted co-processor over SDIO. esp_wifi_remote/esp_hosted are pulled in
+# by main/idf_component.yml; here we only pick the paired co-processor.
+#
+# SDIO pins default to the ESP32-P4 slot-1 reference wiring used by the
+# ESP-Hosted P4+C6 dev board (CLK=18, CMD=19, D0..D3=14..17, RST=54). If the
+# C6 is never detected, verify these against the board schematic under
+# menuconfig -> Component config -> ESP-Hosted -> Host transport -> SDIO.
+CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
+
+# ---------------------------------------------------------------------------
+# P4 network + RTSP (menu "P4 network + RTSP", main/Kconfig.projbuild)
+# ---------------------------------------------------------------------------
+# 2.4 GHz WPA2 network; the C6 cannot see 5 GHz. The SSID is case-sensitive
+# and must match exactly (a wrong separator reads as "no AP found", 201).
+CONFIG_P4_WIFI_SSID="TP-Link_7C13"
+CONFIG_P4_WIFI_PASSWORD="1234567890"
+# PC WebSocket server; the P4 dials out to it as a client.
+CONFIG_P4_WS_URL="ws://192.168.0.156:8000/ws"

@@ -6,3 +6,20 @@ dependencies:
   espressif/esp-dl: "~3.3.14"
   espressif/human_face_detect: "^0.5.2"
   lvgl/lvgl: "^9.3.0"
+
+  # H.264 hardware encoder (ESP32-P4) for the RTSP stream.
+  espressif/esp_h264: "^1.5.2"
+
+  # WebSocket client (the P4 is the slave; it dials the PC's ws:// server).
+  espressif/esp_websocket_client: "*"
+
+  # Wi-Fi on the ESP32-P4: there is no on-chip radio, so the on-board
+  # ESP32-C6 acts as an ESP-Hosted co-processor over SDIO.
+  espressif/esp_wifi_remote:
+    version: ">=0.10,<2.0"
+    rules:
+      - if: "target in [esp32p4]"
+  espressif/esp_hosted:
+    version: "~2"
+    rules:
+      - if: "target in [esp32p4]"

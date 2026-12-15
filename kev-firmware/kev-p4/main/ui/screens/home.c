@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "esp_timer.h"
+#include "sdkconfig.h"
 
 #include "lvgl.h"
 #include "ui_theme.h"
@@ -72,9 +73,11 @@ static int32_t *s_span_lo[4];            /* per-corner drawable span start */
 static int32_t *s_span_len[4];           /* per-corner drawable span length */
 static int s_buf_tile;                   /* tile size the buffers hold */
 
+#if CONFIG_P4_DEBUG_DIAG
 /* gen phase profiler (1 Hz, removed after tuning) */
 static uint32_t s_gen_clear_us, s_gen_dots_us, s_gen_ring_us;
 static int s_gen_frames;
+#endif
 
 static float clamp01f(float v)
 {
@@ -326,7 +329,9 @@ static void halftone_apply(const ui_home_halftone_t *cfg)
     }
 
     uint8_t **const tiles = s_tile_buf;
+#if CONFIG_P4_DEBUG_DIAG
     const int64_t t_clear = esp_timer_get_time();
+#endif
 
     /* clear the drawable span of every row in every corner (dots + ring
      * band live only there; everything else stayed zero from the
@@ -337,7 +342,9 @@ static void halftone_apply(const ui_home_halftone_t *cfg)
                    (size_t)s_span_len[q][y]);
         }
     }
+#if CONFIG_P4_DEBUG_DIAG
     const int64_t t_dots = esp_timer_get_time();
+#endif
 
     const int cell = (int)(cfg->ball_max + cfg->spacing);
     const float dmin = (float)tile;      /* arc - dot-free inside     */
@@ -376,13 +383,16 @@ static void halftone_apply(const ui_home_halftone_t *cfg)
             halftone_ball(tiles[3], tile, tile, gy, tile - 1 - gx, r); /* BL  */
         }
     }
+#if CONFIG_P4_DEBUG_DIAG
     const int64_t t_ring = esp_timer_get_time();
+#endif
 
     /* quarter annulus per corner (arc center on the pill corner edge) */
     ring_draw_corner(tiles[0], tile, ring_w, 1, 1);  /* TL: (t, t) */
     ring_draw_corner(tiles[1], tile, ring_w, -1, 1); /* TR: (0, t) */
     ring_draw_corner(tiles[2], tile, ring_w, -1, -1);/* BR: (0, 0) */
     ring_draw_corner(tiles[3], tile, ring_w, 1, -1); /* BL: (t, 0) */
+#if CONFIG_P4_DEBUG_DIAG
     const int64_t t_end = esp_timer_get_time();
     s_gen_clear_us += t_dots - t_clear;
     s_gen_dots_us += t_ring - t_dots;
@@ -395,6 +405,7 @@ static void halftone_apply(const ui_home_halftone_t *cfg)
         s_gen_clear_us = s_gen_dots_us = s_gen_ring_us = 0;
         s_gen_frames = 0;
     }
+#endif
 
     /* ring strips: straight segments along the screen edges that have
      * them (r < half-height: all four edges; r = half-height: only

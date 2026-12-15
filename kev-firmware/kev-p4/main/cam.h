@@ -74,6 +74,15 @@ bool cam_latest_frame(cam_frame_t *out);
 /* Copy the current camera configuration and counters (any task). */
 void cam_get_state(cam_state_t *out);
 
+/* Optional consumer of full-resolution capture frames (used by the RTSP
+ * H.264 streamer). Called from the camera task while the capture buffer is
+ * still owned by us, so the data is valid for the duration of the call. The
+ * pixels are RGB888 in B,G,R byte order (the H.264 encoder's BGR888 input).
+ * Calls are throttled to CONFIG_P4_RTSP_FPS. Pass NULL to detach. */
+typedef void (*cam_stream_cb_t)(const uint8_t *rgb888, int w, int h,
+                                uint32_t timestamp_ms);
+void cam_set_stream_cb(cam_stream_cb_t cb);
+
 /* Temporary: log the ISP handle and its hardware pointer. */
 void cam_isp_probe(const char *where);
 void cam_heap_check(const char *where);

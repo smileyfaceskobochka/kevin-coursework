@@ -11,6 +11,8 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "sdkconfig.h"
+
 #include "driver/isp.h"
 #include "driver/isp_color.h"
 #include "esp_cam_ctlr.h"
@@ -35,8 +37,10 @@
 
 static const char *TAG = "cam";
 
+#if CONFIG_P4_DEBUG_DIAG
 /* Temporary diagnostics (definition further down). */
 static void cam_diag_tick(void *arg);
+#endif
 
 /* Sensor mode: 800x640 RAW8 @50 fps, 2 lanes, 24 MHz module clock. */
 #define CAM_FORMAT_NAME  "MIPI_2lane_24Minput_RAW8_800x640_50fps"
@@ -90,6 +94,12 @@ static uint16_t s_ymap[PREVIEW_H];
 
 /* PPA GRAY8 motion feed; false when it could not be initialised. */
 static bool s_motion_hw;
+
+/* Optional full-resolution frame consumer (RTSP H.264). Throttled so the
+ * capture task is not slowed to the streamer's rate. */
+static cam_stream_cb_t s_stream_cb;
+static int64_t s_stream_last_us;
+#define CAM_STREAM_MIN_US (1000000 / CONFIG_P4_RTSP_FPS)
 
 /* Preview transform requests, written by the UI task and picked up by the
  * camera task between frames (the maps are only touched there). Mirror /
@@ -217,7 +227,9 @@ static void cam_task(void *arg)
     uint32_t pushed = 0;
     int64_t last_push = 0;
     int64_t last_report = esp_timer_get_time();
+#if CONFIG_P4_DEBUG_DIAG
     bool motion_was = false;
+#endif
 
     for (;;) {
         uint8_t idx;
@@ -301,6 +313,13 @@ static void cam_task(void *arg)
          * capture while the buffer is still ours. Cheap when idle. */
         face_ppa_service(s_cap[idx]);
 
+        /* Optional full-resolution consumer (RTSP H.264): still inside the
+         * capture window, throttled to CONFIG_P4_RTSP_FPS. */
+        if (s_stream_cb != NULL && now - s_stream_last_us >= CAM_STREAM_MIN_US) {
+            s_stream_last_us = now;
+            s_stream_cb(s_cap[idx], CAM_W, CAM_H, now_ms);
+        }
+
         /* Hand the buffer back to the CSI driver. */
         esp_cam_ctlr_receive(s_cam, &s_trans[idx], portMAX_DELAY);
 
@@ -308,6 +327,7 @@ static void cam_task(void *arg)
             s_capture_fps = frames;
             s_preview_fps = pushed;
 
+#if CONFIG_P4_DEBUG_DIAG
             /* Report motion transitions (with coordinates) so the serial
              * console doubles as a detection monitor. */
             motion_status_t ms = motion_status();
@@ -360,6 +380,7 @@ static void cam_task(void *arg)
                          (unsigned)s_csi_errors,
                          ms.active ? "on" : "idle", ms.cells);
             }
+#endif /* CONFIG_P4_DEBUG_DIAG */
             frames = pushed = 0;
             last_report = now;
         }
@@ -496,9 +517,11 @@ esp_err_t cam_start(void)
             return ESP_ERR_NO_MEM;
         }
     }
+#if CONFIG_P4_DEBUG_DIAG
     ESP_LOGW(TAG, "diag: cap %p %p %p prev %p %p", (void *)s_cap[0],
              (void *)s_cap[1], (void *)s_cap[2], (void *)s_prev[0],
              (void *)s_prev[1]);
+#endif
     cam_heap_check("after buffers");
 
     /* ---- CSI receiver ---- */
@@ -615,6 +638,7 @@ esp_err_t cam_start(void)
     cam_heap_check("end of cam_start");
     cam_isp_probe("end of cam_start");
 
+#if CONFIG_P4_DEBUG_DIAG
     /* Temporary diagnostics. */
     const esp_timer_create_args_t diag_args = {
         .callback = cam_diag_tick,
@@ -624,26 +648,36 @@ esp_err_t cam_start(void)
     if (esp_timer_create(&diag_args, &diag) == ESP_OK) {
         esp_timer_start_periodic(diag, 2000000);
     }
+#endif
     return ESP_OK;
 }
 
 /* Temporary diagnostics for the ISP handle corruption. */
 void cam_isp_probe(const char *where)
 {
+#if CONFIG_P4_DEBUG_DIAG
     uint32_t hw = 0;
     if (s_isp != NULL) {
         memcpy(&hw, (const uint8_t *)s_isp + 8, sizeof(hw));
     }
     ESP_LOGW(TAG, "ISP probe %s: handle %p hw %08x", where, (void *)s_isp,
              (unsigned)hw);
+#else
+    (void)where;
+#endif
 }
 
 void cam_heap_check(const char *where)
 {
+#if CONFIG_P4_DEBUG_DIAG
     const bool ok = heap_caps_check_integrity_all(true);
     ESP_LOGW(TAG, "heap %s: %s", where, ok ? "ok" : "CORRUPT");
+#else
+    (void)where;
+#endif
 }
 
+#if CONFIG_P4_DEBUG_DIAG
 /* Temporary: periodic task-state heartbeat for the camera/UI stall. */
 static void cam_diag_tick(void *arg)
 {
@@ -658,6 +692,7 @@ static void cam_diag_tick(void *arg)
     }
     ESP_LOGW(TAG, "diag: %s", line);
 }
+#endif
 
 void cam_pump(void)
 {
@@ -703,6 +738,12 @@ bool cam_latest_frame(cam_frame_t *out)
     }
     *out = f;
     return true;
+}
+
+void cam_set_stream_cb(cam_stream_cb_t cb)
+{
+    s_stream_cb = cb;
+    s_stream_last_us = 0;
 }
 
 void cam_get_state(cam_state_t *out)

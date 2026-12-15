@@ -1,0 +1,67 @@
+menu "P4 network + RTSP"
+
+    config P4_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            SSID of the 2.4 GHz network the on-board ESP32-C6 should join.
+            Leave empty to skip Wi-Fi (the UI still boots; RTSP/WS stay idle).
+
+    config P4_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            WPA2 passphrase. Empty means an open network.
+
+    config P4_WS_URL
+        string "PC WebSocket URL"
+        default "ws://192.168.1.100:8000/ws"
+        help
+            Full URL of the PC-side WebSocket server. The P4 connects to it
+            as a client (slave). Example: ws://192.168.1.50:8000/ws
+
+    config P4_RTSP_PORT
+        int "RTSP server port"
+        default 554
+        range 1 65535
+        help
+            TCP port the H.264-over-RTSP server listens on. Players then use
+            rtsp://<p4-ip>:<port><path>.
+
+    config P4_RTSP_PATH
+        string "RTSP stream path"
+        default "/live"
+        help
+            URL path of the stream, e.g. /live.
+
+    config P4_RTSP_FPS
+        int "RTSP H.264 frame rate"
+        default 10
+        range 1 30
+        help
+            Frames per second handed to the RTSP encoder. The camera captures
+            faster than this; extra frames are dropped.
+
+    config P4_RTSP_BITRATE_KBPS
+        int "H.264 bitrate (kbps)"
+        default 1500
+        range 100 8000
+        help
+            Target H.264 bitrate for the RTSP stream, in kilobits per second.
+            Higher values give better quality at the cost of more network
+            bandwidth (and, over Wi-Fi, higher latency).
+
+endmenu
+
+menu "P4 diagnostics"
+
+    config P4_DEBUG_DIAG
+        bool "Verbose runtime diagnostics"
+        default n
+        help
+            Enable temporary per-frame/per-second debug traces (face luma
+            map, camera/UI state reports, heap integrity checks, task
+            heartbeat, home strobe timing). Keep off in normal builds to
+            avoid logging and CPU overhead in the hot paths.
+
+endmenu
