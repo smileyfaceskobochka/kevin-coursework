@@ -22,6 +22,7 @@ static const lp_periph_t *const DRIVERS[] = {
     &lp_periph_attiny,
     &lp_periph_touch,
     &lp_periph_camera,
+    &lp_periph_audio,
 };
 #define DRIVER_N (sizeof(DRIVERS) / sizeof(DRIVERS[0]))
 

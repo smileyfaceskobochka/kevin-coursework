@@ -34,3 +34,4 @@ typedef struct {
 extern const lp_periph_t lp_periph_attiny;
 extern const lp_periph_t lp_periph_touch;
 extern const lp_periph_t lp_periph_camera;
+extern const lp_periph_t lp_periph_audio;

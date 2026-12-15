@@ -8,6 +8,7 @@
  *   lp/periph/attiny.c   ATtiny88 power MCU: power-on + backlight PWM/fade
  *   lp/periph/touch.c    FT5x06 touch polling
  *   lp/periph/camera.c   OV5647 runtime register controls (SCCB)
+ *   lp/periph/audio.c    ES8311 capture codec (register-level, I2C 0x18)
  *
  * The HP cores never issue I2C on that bus again - they talk to this
  * controller through the mailbox below, which lives in LP RAM.
@@ -55,7 +56,18 @@
 #define LP_CMD_CAM_REG_WR   9u  /* arg0 = reg16, arg1 = val (raw SCCB write)  */
 #define LP_CMD_CAM_REG_RD  10u  /* arg0 = reg16 -> rd_result = val            */
 
-#define LP_CMD_MAX          LP_CMD_CAM_REG_RD
+/* ES8311 capture codec, also on the panel bus (address 0x18). The HP side
+ * programs I2S0 and the MCLK, so the LP core only walks codec registers;
+ * the init sequence runs from the command ring once the clocks are live. */
+#define LP_CMD_AUD_INIT    11u  /* arg0 = gain 0..100: full ES8311 init, ADC on */
+#define LP_CMD_AUD_GAIN    12u  /* arg0 = gain 0..100                         */
+#define LP_CMD_AUD_ENABLE  13u  /* arg0 = 0/1 codec capture enable/standby    */
+
+/* Streaming is parked off while the preview path is idle, so the sensor
+ * stops driving the CSI lanes instead of running free. */
+#define LP_CMD_CAM_STREAM  14u  /* arg0 = 0/1 OV5647 stream off/on            */
+
+#define LP_CMD_MAX          LP_CMD_CAM_STREAM
 
 #define LP_CMD_QUEUE_LEN    8u  /* power of two */
 
@@ -86,6 +98,8 @@ typedef struct {
     volatile uint8_t  pwm;          /* current backlight PWM value         */
     volatile uint8_t  attiny_ok;    /* last ATtiny88 transaction ACKed     */
     volatile uint8_t  cam_ok;       /* last camera SCCB transaction ACKed  */
+    volatile uint8_t  aud_ok;       /* last ES8311 I2C transaction ACKed   */
+    volatile uint8_t  aud_ready;    /* ES8311 init sequence completed OK   */
 
     /* --- LP -> HP camera telemetry (~1 Hz) --- */
     volatile uint16_t cam_exp;      /* 0x3501/02, 1/16 line units          */

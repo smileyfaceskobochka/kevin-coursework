@@ -16,11 +16,11 @@ idf_component_register(SRCS "head.c" "face_track.c" "face_ppa.c" "face_task.c" "
                     INCLUDE_DIRS "." "ui" "ui/screens")
 
 # LP-core peripheral controller: sole owner of the panel I2C bus (touch,
-# ATtiny88 power/backlight, OV5647 SCCB). One module per peripheral under
-# lp/periph/. Generates ulp_periph.h/.ld/.bin; HP sources access the shared
-# mailbox through the generated header (see lp_periph.h).
+# ATtiny88 power/backlight, OV5647 SCCB, ES8311 codec). One module per
+# peripheral under lp/periph/. Generates ulp_periph.h/.ld/.bin; HP sources
+# access the shared mailbox through the generated header (see lp_periph.h).
 ulp_embed_binary(ulp_periph
-    "lp/lp_controller.c;lp/lp_bus.c;lp/periph/attiny.c;lp/periph/touch.c;lp/periph/camera.c"
+    "lp/lp_controller.c;lp/lp_bus.c;lp/periph/attiny.c;lp/periph/touch.c;lp/periph/camera.c;lp/periph/audio.c"
     "panel.c;lp_link.c;touch.c;cam.c;lp_periph.h")
 
 # The perf monitor label refreshes every 300 ms by default; each refresh

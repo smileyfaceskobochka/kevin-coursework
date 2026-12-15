@@ -8,6 +8,7 @@
  *   auto exposure   (0x3503: AEC/AGC manual bits)
  *   manual exposure (0x3500..02 exposure lines, 0x350a/b gain code)
  *   test pattern    (0x503d bit 7)
+ *   stream off/on   (0x4800 MIPI lanes, 0x0100 stream enable)
  *
  * Mirror and flip are NOT sensor settings any more: the CPU preview
  * scaler does them, so the sensor keeps its native Bayer phase and the
@@ -34,6 +35,15 @@
 #define OV5647_REG_GAIN_LO      0x350B
 #define OV5647_REG_AVG          0x5693 /* measured image luma average       */
 #define OV5647_REG_TESTPAT      0x503D /* bit 7: colour bar test pattern    */
+#define OV5647_REG_MIPI_CTRL00  0x4800 /* MIPI clock lane / bus idle        */
+#define OV5647_REG_STREAM       0x0100 /* bit 0: streaming                  */
+
+/* 0x4800 fields, named as in the sensor driver's settings header. The
+ * sensor always uses the non-continuous MIPI clock, so the clock lane is
+ * gated during blanking and parked disabled while streaming is off. */
+#define OV5647_MIPI_CTRL00_CLOCK_LANE_DISABLE  0x01
+#define OV5647_MIPI_CTRL00_BUS_IDLE            0x04
+#define OV5647_MIPI_CTRL00_CLOCK_LANE_GATE     0x20
 
 /* Manual exposure curve. The slider is 2..235, like the old AE target
  * range. Up to 80 it spends the whole range on exposure time (31 lines
@@ -82,6 +92,21 @@ static void cam_rmw(uint16_t reg, uint8_t bit, bool on)
     }
     val = (uint8_t)((val & ~(1u << bit)) | ((on ? 1u : 0u) << bit));
     periph_shared.cam_ok = cam_write(reg, val);
+}
+
+/* Mirror of ov5647_set_stream(): program the MIPI lane state first, then
+ * the stream enable bit, in the same order as the sensor driver. */
+static void cam_stream(bool on)
+{
+    uint8_t val = OV5647_MIPI_CTRL00_BUS_IDLE |
+                  OV5647_MIPI_CTRL00_CLOCK_LANE_GATE;
+    if (!on) {
+        val |= OV5647_MIPI_CTRL00_CLOCK_LANE_DISABLE;
+    }
+
+    bool ok = cam_write(OV5647_REG_MIPI_CTRL00, val);
+    ok = cam_write(OV5647_REG_STREAM, on ? 0x01 : 0x00) && ok;
+    periph_shared.cam_ok = ok;
 }
 
 /* The thresholds the sensor driver's ov5647_set_AE_target() programs.
@@ -261,6 +286,11 @@ static bool camera_cmd(uint32_t cmd, uint32_t arg0, uint32_t arg1,
 
     case LP_CMD_CAM_TESTPAT:
         cam_rmw(OV5647_REG_TESTPAT, 7, arg0 != 0);
+        return true;
+
+    case LP_CMD_CAM_STREAM:
+        cam_stream(arg0 != 0);
+        *result = periph_shared.cam_ok ? 1u : 0u;
         return true;
 
     default:
