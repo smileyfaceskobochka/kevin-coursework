@@ -1,0 +1,21 @@
+# Logs
+*.log
+
+# build outputs
+build/
+*.bin
+*.elf
+*.map
+sdkconfig.old
+sdkconfig
+
+# ESP-IDF dependencies
+managed_components/
+.espressif/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
