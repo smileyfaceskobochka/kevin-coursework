@@ -10,7 +10,11 @@
  * enable line; it sends AUD_INIT once those clocks are running. Everything
  * here is slave-mode I2S, mono ADC, DAC muted and powered down. There is no
  * tick: init is a one-shot register walk on the command ring, the two
- * runtime commands touch one or five registers.
+ * runtime commands touch a couple of registers or a short sequence.
+ *
+ * ASDOUT follows ADCDAT_SEL = 5 (0x44), i.e. I2S slot 0 carries the ADC and
+ * slot 1 carries DACR (silent while the DAC is down): the HP side takes the
+ * microphone from slot 0.
  *
  * Register sequence derived from the ES8311 datasheet (rev 10.0, section 8)
  * and the Espressif esp_codec_dev driver for the same MCLK/sample-rate pair.
@@ -46,9 +50,9 @@
 #define ES8311_REG_SYS11    0x11 /* VMID select                              */
 #define ES8311_REG_SYS12    0x12 /* bit1 DAC power down                      */
 #define ES8311_REG_SYS13    0x13 /* output driver                            */
-#define ES8311_REG_SYS14    0x14 /* ADC input select (bit6 = DMIC)           */
+#define ES8311_REG_SYS14    0x14 /* ADC input select + mic PGA (3:0, 3 dB)   */
 #define ES8311_REG_ADC_RAMP 0x15 /* ADC ramp rate                            */
-#define ES8311_REG_ADC_GAIN 0x16 /* bits 3:0 ADC gain, 6 dB steps            */
+#define ES8311_REG_ADC_GAIN 0x16 /* bit3 ADC_RAMCLR, 2:0 ADC digital gain    */
 #define ES8311_REG_ADC_VOL  0x17 /* ADC volume                               */
 #define ES8311_REG_ADC_HPF1 0x1B /* ADC high-pass filter 1                   */
 #define ES8311_REG_ADC_HPF2 0x1C /* ADC high-pass filter 2                   */
@@ -80,7 +84,7 @@ static const es8311_reg_t INIT_SEQ[] = {
     { ES8311_REG_CLK1,     0x30 }, /* codec clock off while configuring  */
     { ES8311_REG_CLK2,     0x00 },
     { ES8311_REG_CLK3,     0x10 },
-    { ES8311_REG_ADC_GAIN, 0x24 }, /* 24 dB; AUD_INIT applies the real one */
+    { ES8311_REG_ADC_GAIN, 0x20 }, /* digital gain fixed at 0 dB         */
     { ES8311_REG_CLK4,     0x10 },
     { ES8311_REG_CLK5,     0x00 },
     { ES8311_REG_SYS0B,    0x00 },
@@ -111,7 +115,7 @@ static const es8311_reg_t INIT_SEQ[] = {
     { ES8311_REG_ADC_VOL,  0xBF }, /* 0 dB                              */
     { ES8311_REG_SYS0E,    0x02 }, /* ADC analog power                  */
     { ES8311_REG_SYS12,    0x02 }, /* bit1: DAC powered down            */
-    { ES8311_REG_SYS14,    0x1A }, /* analog microphone, no DMIC        */
+    { ES8311_REG_SYS14,    0x10 }, /* LINSEL=01 analog mic, PGA 0 dB     */
     { ES8311_REG_SYS0D,    0x01 }, /* analog blocks up                  */
     { ES8311_REG_ADC_RAMP, 0x40 },
     { ES8311_REG_DAC_RAMP, 0x08 },
@@ -165,24 +169,26 @@ static bool es_write_seq(const es8311_reg_t *seq, size_t n)
     return true;
 }
 
-/* Slider 0..100 -> ADC PGA step. Register 0x16 bits 3:0 pick one of eight
- * 6 dB steps, so the slider maps linearly onto the codec's whole 0..42 dB
- * range with rounding: 0-7 -> 0 dB, 8-21 -> 6 dB, 22-35 -> 12 dB,
- * 36-49 -> 18 dB, 50-64 -> 24 dB, 65-78 -> 30 dB, 79-92 -> 36 dB,
- * 93-100 -> 42 dB. The settings default (60) therefore lands on 24 dB. The
- * upper bits of 0x16 (filter sync, polarity) are preserved. */
+/* Slider 0..100 -> microphone PGA step. Register 0x14 bits 3:0 (PGAGAIN)
+ * select 0..30 dB in 3 dB steps (values 0..10); bits 7:4 hold LINSEL/DMIC
+ * and are preserved. The mapping rounds linearly across 0..100:
+ * 0-4 -> 0 dB, 5-14 -> 3 dB, 15-24 -> 6 dB, 25-34 -> 9 dB, 35-44 -> 12 dB,
+ * 45-54 -> 15 dB, 55-64 -> 18 dB, 65-74 -> 21 dB, 75-84 -> 24 dB,
+ * 85-94 -> 27 dB, 95-100 -> 30 dB. ADC digital gain (0x16 bits 2:0) stays
+ * fixed at 0 dB, so total mic gain is 0..30 dB and the default slider 60
+ * lands on 18 dB rather than a hot +30 dB analog floor. */
 static bool aud_gain_set(uint32_t gain)
 {
     if (gain > 100u) {
         gain = 100u;
     }
-    const uint8_t step = (uint8_t)((gain * 7u + 50u) / 100u);
+    const uint8_t step = (uint8_t)((gain * 10u + 50u) / 100u);
 
     uint8_t regv;
-    if (!es_read(ES8311_REG_ADC_GAIN, &regv)) {
+    if (!es_read(ES8311_REG_SYS14, &regv)) {
         return false;
     }
-    return es_write(ES8311_REG_ADC_GAIN, (uint8_t)((regv & ~0x07u) | step));
+    return es_write(ES8311_REG_SYS14, (uint8_t)((regv & ~0x0Fu) | step));
 }
 
 /* No codec access at LP boot: I2S0 and the MCLK are not running yet, and
