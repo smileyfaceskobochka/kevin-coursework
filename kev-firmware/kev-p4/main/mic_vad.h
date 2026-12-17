@@ -6,15 +6,15 @@
  * gaps between words do not close the gate.
  *
  * Rules:
- *  - start listening when the level reaches the threshold;
- *  - keep listening until the level has stayed 6 dB below the threshold for
- *    the 600 ms hold (hysteresis: levels inside the band neither trigger nor
- *    start the hold);
+ *  - effective threshold = clamp(noise_floor + 12 dB, -70, -20) in auto mode,
+ *    or the clamp of manual_threshold_db in manual mode;
+ *  - enter listening when the level is at or above effective + 3 dB;
+ *  - release after the level has stayed below effective - 3 dB for the
+ *    600 ms hold (levels inside the +/-3 dB band neither trigger nor start
+ *    the hold);
  *  - auto mode tracks the noise floor while the gate is closed (and lets it
  *    creep up slowly while open so steady ambient noise cannot latch the
- *    gate) and derives the threshold from it, manual mode uses the
- *    configured threshold;
- *  - both modes clamp the effective threshold to -70..-20 dBFS.
+ *    gate); the floor is clamped to -80..-30 dBFS.
  */
 #pragma once
 

@@ -1,18 +1,26 @@
-/* Voice-activity detector for the local microphone (see mic_vad.h). */
+/* Voice-activity detector for the local microphone (see mic_vad.h).
+ *
+ * Enters at effective_threshold + 3 dB and releases after staying below
+ * effective_threshold - 3 dB for 600 ms. The auto noise floor is clamped
+ * to -80..-30 dBFS and feeds effective_threshold = clamp(noise + 12, -70,
+ * -20). */
 #include "mic_vad.h"
 
 #include <stddef.h>
 
-#define VAD_HOLD_US          600000  /* keep listening after the last word */
-#define VAD_RELEASE_DB       6.0f    /* hysteresis below the threshold     */
-#define VAD_AUTO_MARGIN_DB   12.0f   /* auto threshold above noise floor   */
-#define VAD_NOISE_ALPHA_DOWN 0.20f   /* fast fall: ~100 ms at 20 ms frames */
-#define VAD_NOISE_ALPHA_UP   0.02f   /* slow rise: ~1 s at 20 ms frames    */
-#define VAD_NOISE_ALPHA_LISTEN 0.005f /* very slow rise while open, so a  */
-                                      /* room louder than the initial gate */
-                                      /* cannot latch listening forever    */
+#define VAD_HOLD_US          600000  /* keep listening after the last word   */
+#define VAD_ENTER_DB         3.0f    /* enter at effective threshold + 3 dB  */
+#define VAD_EXIT_DB          3.0f    /* release below effective threshold -3 */
+#define VAD_AUTO_MARGIN_DB   12.0f   /* auto threshold above noise floor     */
+#define VAD_NOISE_ALPHA_DOWN 0.20f   /* fast fall: ~100 ms at 20 ms frames   */
+#define VAD_NOISE_ALPHA_UP   0.02f   /* slow rise: ~1 s at 20 ms frames      */
+#define VAD_NOISE_ALPHA_LISTEN 0.005f /* very slow rise while open, so a    */
+                                      /* room louder than the initial gate  */
+                                      /* cannot latch listening forever     */
 #define VAD_THRESHOLD_MIN    (-70.0f)
 #define VAD_THRESHOLD_MAX    (-20.0f)
+#define VAD_NOISE_MIN        (-80.0f)
+#define VAD_NOISE_MAX        (-30.0f)
 #define VAD_LEVEL_MIN        (-96.0f)
 #define VAD_LEVEL_MAX        0.0f
 #define VAD_NOISE_INIT       (-70.0f)
@@ -40,7 +48,7 @@ void mic_vad_init(mic_vad_state_t *s, const mic_vad_cfg_t *cfg, int64_t now_us)
 
     (void)now_us;
     s->listening = false;
-    s->noise_dbfs = VAD_NOISE_INIT;
+    s->noise_dbfs = clampf(VAD_NOISE_INIT, VAD_NOISE_MIN, VAD_NOISE_MAX);
     s->quiet_since_us = 0;
     s->threshold_dbfs = cfg != NULL ? effective_threshold(cfg, s->noise_dbfs)
                                     : VAD_THRESHOLD_MIN;
@@ -60,7 +68,7 @@ bool mic_vad_process(mic_vad_state_t *s, const mic_vad_cfg_t *cfg,
      * creep up very slowly so steady ambient noise above the initial gate
      * cannot latch the detector open; it never adapts downwards while open
      * (gaps between words are not a quieter room). Manual mode keeps the
-     * noise estimate frozen while open. */
+     * noise estimate frozen while open. The floor stays within -80..-30. */
     if (!s->listening) {
         if (level < s->threshold_dbfs) {
             const float alpha = level < s->noise_dbfs
@@ -71,16 +79,18 @@ bool mic_vad_process(mic_vad_state_t *s, const mic_vad_cfg_t *cfg,
     } else if (cfg->auto_threshold && level > s->noise_dbfs) {
         s->noise_dbfs += VAD_NOISE_ALPHA_LISTEN * (level - s->noise_dbfs);
     }
+    s->noise_dbfs = clampf(s->noise_dbfs, VAD_NOISE_MIN, VAD_NOISE_MAX);
     s->threshold_dbfs = effective_threshold(cfg, s->noise_dbfs);
 
-    const float release = s->threshold_dbfs - VAD_RELEASE_DB;
+    const float enter = s->threshold_dbfs + VAD_ENTER_DB;
+    const float exit = s->threshold_dbfs - VAD_EXIT_DB;
 
     if (!s->listening) {
-        if (level >= s->threshold_dbfs) {
+        if (level >= enter) {
             s->listening = true;
             s->quiet_since_us = 0;
         }
-    } else if (level < release) {
+    } else if (level < exit) {
         if (s->quiet_since_us == 0) {
             s->quiet_since_us = now_us;
         } else if (now_us - s->quiet_since_us >= VAD_HOLD_US) {

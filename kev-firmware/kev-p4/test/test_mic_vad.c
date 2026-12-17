@@ -242,6 +242,77 @@ static int test_auto_recovers_from_ambient_latch(void)
     return 0;
 }
 
+/* Enter threshold is eff + 3 dB, release threshold is eff - 3 dB:
+ * 2 dB around the threshold stays in the hysteresis band. */
+static int test_enter_release_boundaries(void)
+{
+    mic_vad_cfg_t cfg = manual_cfg(-50.0f);
+    mic_vad_state_t s;
+    mic_vad_init(&s, &cfg, 0);
+
+    /* eff + 2 dB (-48) must stay idle. */
+    int64_t t = 0;
+    for (int i = 0; i < 100; i++, t += FRAME_US) {
+        CHECK(!mic_vad_process(&s, &cfg, -48.0f, t),
+              "level at eff + 2 dB triggered at frame %d", i);
+    }
+
+    /* eff + 3 dB (-47) enters listening. */
+    CHECK(mic_vad_process(&s, &cfg, -47.0f, t), "eff + 3 dB did not enter");
+
+    /* eff - 2 dB (-52) is inside the release band: listening holds and the
+     * quiet timer is not started. */
+    for (int i = 0; i < 100; i++, t += FRAME_US) {
+        CHECK(mic_vad_process(&s, &cfg, -52.0f, t),
+              "eff - 2 dB dropped listening at frame %d", i);
+    }
+
+    /* eff - 4 dB (-54) starts the hold; it expires after ~600 ms. */
+    CHECK(mic_vad_process(&s, &cfg, -54.0f, t),
+          "eff - 4 dB dropped listening immediately");
+    CHECK(mic_vad_process(&s, &cfg, -54.0f, t + 590000),
+          "hold expired before 600 ms");
+    CHECK(!mic_vad_process(&s, &cfg, -54.0f, t + 610000),
+          "hold did not expire after 600 ms");
+    return 0;
+}
+
+/* Auto noise floor is clamped to -80..-30 dBFS at both ends. */
+static int test_noise_floor_bounds(void)
+{
+    mic_vad_cfg_t cfg = auto_cfg();
+    mic_vad_state_t s;
+    mic_vad_init(&s, &cfg, 0);
+    CHECK(s.noise_dbfs >= -80.0f && s.noise_dbfs <= -30.0f,
+          "initial noise floor out of bounds: %.2f", s.noise_dbfs);
+
+    int64_t t = 0;
+    for (int i = 0; i < 200; i++, t += FRAME_US) {
+        CHECK(!mic_vad_process(&s, &cfg, -95.0f, t),
+              "silence triggered listening");
+        CHECK(s.noise_dbfs >= -80.0f, "noise floor fell below -80: %.2f",
+              s.noise_dbfs);
+    }
+    CHECK(fabsf(s.noise_dbfs - (-80.0f)) < 0.01f,
+          "noise floor did not clamp at -80: %.2f", s.noise_dbfs);
+    CHECK(fabsf(s.threshold_dbfs - (-68.0f)) < 0.01f,
+          "threshold at -80 noise should be -68: %.2f", s.threshold_dbfs);
+
+    /* Drive the floor up with a loud sustained level; it must stop at -30
+     * (threshold clamp -20), not drift above. */
+    for (int i = 0; i < 600; i++, t += FRAME_US) {
+        (void)mic_vad_process(&s, &cfg, -10.0f, t);
+        CHECK(s.noise_dbfs <= -30.0f, "noise floor rose above -30: %.2f",
+              s.noise_dbfs);
+    }
+    CHECK(fabsf(s.noise_dbfs - (-30.0f)) < 0.01f,
+          "noise floor did not clamp at -30: %.2f", s.noise_dbfs);
+    CHECK(fabsf(s.threshold_dbfs - (-20.0f)) < 0.01f,
+          "threshold at -30 noise should clamp to -20: %.2f",
+          s.threshold_dbfs);
+    return 0;
+}
+
 typedef struct {
     const char *name;
     int (*fn)(void);
@@ -259,6 +330,8 @@ int main(void)
         {"manual threshold clamps", test_manual_threshold_clamps},
         {"auto threshold clamps", test_auto_threshold_clamps},
         {"auto recovers from ambient latch", test_auto_recovers_from_ambient_latch},
+        {"enter/release boundaries", test_enter_release_boundaries},
+        {"noise floor bounds", test_noise_floor_bounds},
     };
 
     int failures = 0;
