@@ -35,6 +35,12 @@ static const char *TAG = "panel";
 static i2c_master_dev_handle_t s_attiny;
 static TaskHandle_t s_bl_task; /* legacy HP fade engine, removed on takeover */
 
+/* The panel bus occasionally NACKs the first transactions after boot (and
+ * the ATtiny88 is known to be flaky); retry with a bus FSM reset instead of
+ * silently skipping the boot panel power cut. */
+#define PANEL_I2C_RETRIES       8
+#define PANEL_I2C_RETRY_MS      5
+
 /* embedded LP-core peripheral controller (ulp_embed_binary("ulp_periph", ...)) */
 extern const uint8_t _binary_ulp_periph_bin_start[] asm("_binary_ulp_periph_bin_start");
 extern const uint8_t _binary_ulp_periph_bin_end[]   asm("_binary_ulp_periph_bin_end");
@@ -139,6 +145,16 @@ void panel_lp_start(bool touch_en, uint8_t touch_addr)
 /* ---------------------------------------------------------------------------
  * ATtiny88 register access: HP I2C before the takeover, LP mailbox after.
  * ------------------------------------------------------------------------- */
+static bool panel_i2c_retry_reset(void)
+{
+    esp_err_t err = i2c_master_bus_reset(panel_i2c_bus());
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "panel I2C bus reset failed: %s", esp_err_to_name(err));
+    }
+    vTaskDelay(pdMS_TO_TICKS(PANEL_I2C_RETRY_MS));
+    return true;
+}
+
 static void attiny_write(uint8_t reg, uint8_t val)
 {
     if (lp_link_running()) {
@@ -146,12 +162,17 @@ static void attiny_write(uint8_t reg, uint8_t val)
         return;
     }
     uint8_t buf[2] = { reg, val };
-    /* the ATtiny is flaky on this board (ID reads 0x00 intermittently);
-     * a failed write must not kill boot - log and continue */
-    esp_err_t err = i2c_master_transmit(s_attiny, buf, sizeof(buf), 100);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "attiny_write(%u) failed: %s", reg, esp_err_to_name(err));
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < PANEL_I2C_RETRIES; attempt++) {
+        err = i2c_master_transmit(s_attiny, buf, sizeof(buf), 100);
+        if (err == ESP_OK) {
+            return;
+        }
+        panel_i2c_retry_reset();
     }
+    /* a failed write must not kill boot - log and continue */
+    ESP_LOGW(TAG, "attiny_write(%u) failed after %d tries: %s",
+             reg, PANEL_I2C_RETRIES, esp_err_to_name(err));
 }
 
 static uint8_t attiny_read(uint8_t reg)
@@ -160,11 +181,17 @@ static uint8_t attiny_read(uint8_t reg)
         return (uint8_t)lp_link_cmd(LP_CMD_ATTINY_RD, reg, 0, true);
     }
     uint8_t val = 0;
-    esp_err_t err = i2c_master_transmit_receive(s_attiny, &reg, 1, &val, 1, 100);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "attiny_read(%u) failed: %s", reg, esp_err_to_name(err));
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < PANEL_I2C_RETRIES; attempt++) {
+        err = i2c_master_transmit_receive(s_attiny, &reg, 1, &val, 1, 100);
+        if (err == ESP_OK) {
+            return val;
+        }
+        panel_i2c_retry_reset();
     }
-    return val;
+    ESP_LOGW(TAG, "attiny_read(%u) failed after %d tries: %s",
+             reg, PANEL_I2C_RETRIES, esp_err_to_name(err));
+    return 0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -216,8 +243,15 @@ void panel_power_mcu_init(void)
 void panel_power_on(void)
 {
     if (lp_link_running()) {
+        /* Always do a clean off->on cycle here, after DSI streaming has
+         * started, so the ICN6211 re-locks even if the boot-time HP cut
+         * failed while the bus was busy. */
+        lp_link_cmd(LP_CMD_ATTINY_WR, ATTINY_REG_POWERON, 0, false);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        lp_link_cmd(LP_CMD_ATTINY_WR, ATTINY_REG_PWM, 0, false);
+        vTaskDelay(pdMS_TO_TICKS(10));
         uint8_t portb = (uint8_t)lp_link_cmd(LP_CMD_POWERON, 0, 0, true);
-        ESP_LOGI(TAG, "panel powered via LP (PORTB=0x%02X, ICN6211 configured)", portb);
+        ESP_LOGI(TAG, "panel power-cycled via LP (PORTB=0x%02X, ICN6211 configured)", portb);
         return;
     }
     attiny_write(ATTINY_REG_POWERON, 1);

@@ -248,18 +248,30 @@ static void touch_task_legacy(void *arg)
 /* ---------------------------------------------------------------------------
  * Probe (HP bus, runs BEFORE the LP takeover)
  * ------------------------------------------------------------------------- */
+static bool touch_probe_addr(i2c_master_bus_handle_t bus, uint8_t addr)
+{
+    for (int attempt = 0; attempt < 8; attempt++) {
+        if (i2c_master_probe(bus, addr, 100) == ESP_OK) {
+            return true;
+        }
+        i2c_master_bus_reset(bus);
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    return false;
+}
+
 touch_kind_t touch_probe(void)
 {
     i2c_master_bus_handle_t bus = panel_i2c_bus();
 
-    if (i2c_master_probe(bus, 0x38, 100) == ESP_OK) {
+    if (touch_probe_addr(bus, 0x38)) {
         s_kind = TOUCH_FT5X06;
         ESP_LOGI(TAG, "FocalTech FT5x06 touch found at 0x38");
-    } else if (i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS, 100) == ESP_OK) {
+    } else if (touch_probe_addr(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS)) {
         s_kind = TOUCH_GT911;
         s_gt_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS;
         ESP_LOGI(TAG, "GT911 touch found at 0x5D");
-    } else if (i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 100) == ESP_OK) {
+    } else if (touch_probe_addr(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP)) {
         s_kind = TOUCH_GT911;
         s_gt_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
         ESP_LOGI(TAG, "GT911 touch found at 0x14");
