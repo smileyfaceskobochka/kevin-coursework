@@ -27,6 +27,7 @@
 #include "bench.h"
 #include "touch.h"
 #include "cam.h"
+#include "mic.h"
 #include "head.h"
 #include "s3_link.h"
 #include "settings.h"
@@ -98,6 +99,12 @@ void app_main(void)
     /* 9b. Now that the LP core owns the sensor bus, deliver the saved
      *     exposure / test-pattern / transform / motion settings. */
     ui_camera_apply_settings();
+
+    /* 9c. Local microphone: ES8311 init through the LP mailbox, then I2S0
+     *     capture + VAD. Without the LP link (GT911 fallback) or a missing
+     *     codec the microphone stays unavailable; boot is not blocked. */
+    mic_apply_settings();
+    mic_start();
 
     /* 10. Release the LVGL loop, then panel power + backlight (via the LP
      *    mailbox when the takeover happened) */

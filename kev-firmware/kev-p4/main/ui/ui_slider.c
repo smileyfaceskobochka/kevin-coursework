@@ -75,20 +75,27 @@ static void md3_slider_draw(lv_event_t *e)
     int32_t y1 = cy - cfg->track_h / 2;
     int32_t y2 = y1 + cfg->track_h - 1;
 
+    /* Disabled sliders (e.g. a fixed manual control while auto is on) are
+     * drawn with the outline roles instead of the interactive accents. */
+    const bool disabled = lv_obj_has_state(sl, LV_STATE_DISABLED);
+    const uint32_t active_col = disabled ? UI_COL_OUTLINE : UI_COL_PRIMARY;
+    const uint32_t track_col = disabled ? UI_COL_OUTLINE_VARIANT
+                                        : UI_COL_SECONDARY_CONTAINER;
+
     /* inactive: right of the handle */
     md3_seg(layer, cx + half + cfg->gap, c.x2, y1, y2, cfg->track_h,
-            UI_COL_SECONDARY_CONTAINER, false, true);
+            track_col, false, true);
 
     /* active: left of the handle */
     md3_seg(layer, c.x1, cx - half - cfg->gap, y1, y2, cfg->track_h,
-            UI_COL_PRIMARY, true, false);
+            active_col, true, false);
 
     /* handle: tall thin pill */
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.base.layer = layer;
     d.bg_opa = LV_OPA_COVER;
-    d.bg_color = lv_color_hex(UI_COL_PRIMARY);
+    d.bg_color = lv_color_hex(active_col);
     d.radius = half;
 
     lv_area_t a = {
