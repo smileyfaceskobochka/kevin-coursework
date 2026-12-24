@@ -1,7 +1,9 @@
 /* P4 <-> S3 UART link task (see s3_link.h and docs/PROTOCOL.md).
  *
- * Core 0 owns the link. Core 1 owns the face/camera pipeline and only
- * exchanges targets/telemetry through head.c's snapshot API.
+ * Core 0 owns the link; it reads face state through face_track's seqlock and
+ * drives head/wheel targets. Core 1 owns the face/camera pipeline and only
+ * exchanges targets/telemetry through head.c's snapshot API and the shared
+ * face_track state.
  */
 
 #include "s3_link.h"
@@ -15,9 +17,11 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+#include "face_track.h"
 #include "head.h"
 #include "robot_link.h"
 #include "s3_proto.h"
+#include "wheel_cmd.h"
 
 static const char *TAG = "s3_link";
 
@@ -30,10 +34,9 @@ static const char *TAG = "s3_link";
 #define S3_HEARTBEAT_MS      100
 #define S3_LINK_TIMEOUT_MS   500
 #define S3_RX_BUF_MAX        (S3_PROTO_FRAME_MAX + 8)
-#define WHEEL_REMOTE_MAX_MPS 0.5f
 
 static volatile bool s_online;
-static volatile float s_local_linear, s_local_yaw;
+static wheel_cmd_state_t s_wheel_cmd; /* owned only by link_task */
 
 static uint16_t s_tx_seq;
 
@@ -182,19 +185,15 @@ static void link_task(void *arg)
             head_target_get(&pan, &tilt);
             send_set_head(pan, tilt);
 
-            float lin = s_local_linear;
-            float yaw = s_local_yaw;
-            if (lin == 0.0f && yaw == 0.0f) {
-                const uint8_t mv = robot_link_movement();
-                if (mv == 0) {
-                    lin = 0.0f;
-                } else {
-                    lin = ((float)mv - 128.0f) / 128.0f *
-                          WHEEL_REMOTE_MAX_MPS;
-                }
-                yaw = 0.0f;
-            }
-            send_set_wheel(lin, yaw);
+            face_state_t fs;
+            face_track_state(now, &fs);
+            const wheel_cmd_t wc = wheel_cmd_update(
+                &s_wheel_cmd, now,
+                robot_link_movement() != 0,
+                robot_link_action() != 0,
+                fs.face && fs.locked,
+                fs.nw);
+            send_set_wheel(wc.linear_mps, wc.yaw_rate_radps);
         }
 
         if (now - last_hb >= S3_HEARTBEAT_MS) {
@@ -208,6 +207,7 @@ static void link_task(void *arg)
 
 void s3_link_start(void)
 {
+    wheel_cmd_init(&s_wheel_cmd);
     const uart_config_t cfg = {
         .baud_rate = S3_UART_BAUD,
         .data_bits = UART_DATA_8_BITS,
@@ -230,10 +230,4 @@ void s3_link_start(void)
 bool s3_link_connected(void)
 {
     return s_online;
-}
-
-void s3_link_set_wheel_target(float linear_mps, float yaw_rate_radps)
-{
-    s_local_linear = linear_mps;
-    s_local_yaw = yaw_rate_radps;
 }

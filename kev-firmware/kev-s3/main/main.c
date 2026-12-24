@@ -9,8 +9,8 @@
  *             wheel differential, encoder feedback, ramp, stall/safety,
  *             target timeout failsafe).
  *
- * Head motor drive: M1 IN1/IN2=GPIO4/5, M2 IN1/IN2=GPIO6/7, encoders
- * E1 A/B=GPIO12/13, E2 A/B=GPIO14/15. Wheel driver: GPIO8-11. Wheel encoders
+ * Head motor drive: M1 IN1/IN2=GPIO6/5, M2 IN1/IN2=GPIO4/3, encoders
+ * E1 A/B=GPIO40/39, E2 A/B=GPIO38/37. Wheel driver: GPIO11-14. Wheel encoders
  * are not allocated yet; wheels run open-loop with S3_WHEEL_FLAG_ENC_VALID
  * clear. The UART1 link uses TX=GPIO17, RX=GPIO18 at 921600 8N1.
  */

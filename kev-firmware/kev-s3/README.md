@@ -38,12 +38,12 @@ The shared COBS/CRC protocol codec lives in
 | --- | --- | --- |
 | UART1 TX (to P4 GPIO51 RX) | 17 | Link to P4, 921600 8N1 |
 | UART1 RX (from P4 GPIO52 TX) | 18 | Link to P4, 921600 8N1 |
-| M1 IN1 / IN2 | 4 / 5 | TC1508A A-channel inputs (LEDC PWM) |
-| M2 IN1 / IN2 | 6 / 7 | TC1508A B-channel inputs (LEDC PWM) |
-| M1 encoder A / B | 12 / 13 | Quadrature, hardware PCNT, pull-ups on |
-| M2 encoder A / B | 14 / 15 | Quadrature, hardware PCNT, pull-ups on |
-| Left wheel IN1 / IN2 | 8 / 9 | Wheel H-bridge inputs (LEDC PWM) |
-| Right wheel IN1 / IN2 | 10 / 11 | Wheel H-bridge inputs (LEDC PWM) |
+| M1 IN1 / IN2 | 6 / 5 | TC1508A A-channel inputs (LEDC PWM) |
+| M2 IN1 / IN2 | 4 / 3 | TC1508A B-channel inputs (LEDC PWM) |
+| M1 encoder A / B | 40 / 39 | Quadrature, hardware PCNT, pull-ups on |
+| M2 encoder A / B | 38 / 37 | Quadrature, hardware PCNT, pull-ups on |
+| Left wheel IN1 / IN2 | 11 / 12 | Wheel H-bridge inputs (LEDC PWM) |
+| Right wheel IN1 / IN2 | 13 / 14 | Wheel H-bridge inputs (LEDC PWM) |
 
 Suggested (not yet fixed on a board) control pins: IRQ out to P4 on GPIO16
 and open-drain drive for P4 EN on GPIO21. Full pin/electrical notes are in

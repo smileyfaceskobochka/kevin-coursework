@@ -15,10 +15,11 @@ menu "P4 network + RTSP"
 
     config P4_WS_URL
         string "PC WebSocket URL"
-        default "ws://192.168.1.100:8000/ws"
+        default "ws://bob.local:8000/ws"
         help
             Full URL of the PC-side WebSocket server. The P4 connects to it
-            as a client (slave). Example: ws://192.168.1.50:8000/ws
+            as a client (slave). The PC advertises itself as bob.local over
+            mDNS; example: ws://bob.local:8000/ws
 
     config P4_RTSP_PORT
         int "RTSP server port"

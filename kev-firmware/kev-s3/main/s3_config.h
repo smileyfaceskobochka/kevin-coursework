@@ -13,21 +13,24 @@
 #define LINK_TIMEOUT_MS 500
 
 /* ---- Motor / encoder wiring (see docs/DESIGN.md) ---- */
-#define M1_IN1        4
+/* Head motors: one contiguous row, GPIO6 down to GPIO3. */
+#define M1_IN1        6
 #define M1_IN2        5
-#define M2_IN1        6
-#define M2_IN2        7
-#define E1_A          12
-#define E1_B          13
-#define E2_A          14
-#define E2_B          15
+#define M2_IN1        4
+#define M2_IN2        3
+/* Head encoders: one contiguous row, GPIO40 down to GPIO37. */
+#define E1_A          40
+#define E1_B          39
+#define E2_A          38
+#define E2_B          37
 
-/* Wheel driver: two H-bridge inputs per wheel motor. Wheel encoders are not
- * allocated yet, so the wheels run open-loop (see motor.h / motion.c TODO). */
-#define WHEEL_L_IN1   8
-#define WHEEL_L_IN2   9
-#define WHEEL_R_IN1   10
-#define WHEEL_R_IN2   11
+/* Wheel driver: two H-bridge inputs per wheel motor, left 11/12 and right
+ * 13/14. Wheel encoders are not allocated yet, so the wheels run open-loop
+ * (see motor.h / motion.c TODO). */
+#define WHEEL_L_IN1   11
+#define WHEEL_L_IN2   12
+#define WHEEL_R_IN1   13
+#define WHEEL_R_IN2   14
 
 /* Flip a sign if a motor or its encoder runs the wrong way physically. */
 #define M1_SIGN       (+1)

@@ -102,4 +102,4 @@ CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
 CONFIG_P4_WIFI_SSID="TP-Link_7C13"
 CONFIG_P4_WIFI_PASSWORD="1234567890"
 # PC WebSocket server; the P4 dials out to it as a client.
-CONFIG_P4_WS_URL="ws://192.168.0.156:8000/ws"
+CONFIG_P4_WS_URL="ws://bob.local:8000/ws"

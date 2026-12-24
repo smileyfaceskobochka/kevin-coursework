@@ -18,7 +18,8 @@
 
 static const char *TAG = "link";
 
-/* Mirrored state. movement/volume are placeholders for the S3 hand-off. */
+/* Mirrored state: movement is the wheel-motion enable gate, action drives
+ * spinny, volume/mode are stored for the UI/hand-off. */
 static volatile uint8_t s_volume;
 static volatile uint8_t s_movement;
 static volatile uint8_t s_action;
@@ -46,10 +47,10 @@ static void apply_state(uint8_t volume, uint8_t movement, uint8_t action,
     s_action = action;
     s_mode = mode;
 
-    /* movement is forwarded to the S3 link's wheel arbiter on core 0 (see
-     * s3_link.c); volume/action/mode are stored here for the UI. The PC
-     * pushes state continuously, so only log real transitions to keep the
-     * console readable. */
+    /* `movement` is the master wheel-motion enable gate, not a speed value:
+     * the core-0 s3_link task feeds it and `action` to the wheel policy in
+     * wheel_cmd.c. The PC pushes state continuously, so only log real
+     * transitions to keep the console readable. */
     if (changed) {
         ESP_LOGI(TAG, "rx volume=%u movement=%u action=%u mode=%u",
                  volume, movement, action, mode);
